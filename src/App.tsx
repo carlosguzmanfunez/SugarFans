@@ -293,14 +293,14 @@ function App() {
   return (
     <Router>
       <LanguageProvider>
-        <LaunchGate>
-          <AuthProvider>
+        <AuthProvider>
+          <LaunchGate>
             <MfaGate>
               <PlatformSync />
               <AppRoutes />
             </MfaGate>
-          </AuthProvider>
-        </LaunchGate>
+          </LaunchGate>
+        </AuthProvider>
       </LanguageProvider>
     </Router>
   );

@@ -316,10 +316,11 @@ export const createSupabaseBackend = (url: string, anonKey: string): Backend => 
     // Two-step verification with an authenticator app (Settings > Seguridad).
     mfa: {
       async status() {
-        const [{ data: factors }, { data: level }] = await Promise.all([
+        const [{ data: factors, error: factorsError }, { data: level, error: levelError }] = await Promise.all([
           sb.auth.mfa.listFactors(),
           sb.auth.mfa.getAuthenticatorAssuranceLevel(),
         ]);
+        if (factorsError || levelError || !factors || !level) throw new Error('No se pudo comprobar la verificación en dos pasos.');
         const factor = factors?.totp?.find((f) => f.status === 'verified') ?? null;
         let needsCode = !!factor && level?.currentLevel !== 'aal2';
         // A device trusted earlier marks this new session as verified.
