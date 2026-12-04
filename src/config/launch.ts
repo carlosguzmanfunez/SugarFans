@@ -20,7 +20,9 @@ export const TESTER_CODE_SHA256: Record<string, string> = {
   hermano: '13fa6ba9ccdc526d4d8431b6cca27a7aad27d38bbd53a163bbb260c95a1f0af4',
   amigo: '67277ffd0f936857245de3b52b693c6a334754060a650d9d823a39f84f17e0b1',
 };
-export const ACCESS_HASHES = [ACCESS_CODE_SHA256, ...Object.values(TESTER_CODE_SHA256)];
+// Additional pre-launch browser entry; account roles still require normal sign-in.
+const ADDITIONAL_ACCESS_CODE_SHA256 = 'e81ac00b2f3cd2abe9e94024444fdc2df4fba1740f8d74d07e2a428a6eda7606';
+export const ACCESS_HASHES = [ACCESS_CODE_SHA256, ADDITIONAL_ACCESS_CODE_SHA256, ...Object.values(TESTER_CODE_SHA256)];
 
 // Paths anyone can open while the gate is up. /reset-password: the link in the
 // "recuperar contraseña" email works on any device, not only on one that opened
