@@ -11,13 +11,13 @@ import BrandLogo from '../components/BrandLogo';
 import SocialLoginButtons from '../components/SocialLoginButtons';
 import { DEMO_ACCOUNTS, offlineDemoEnabled, type DemoAccount } from '../config/demoAccounts';
 
-const Login: React.FC = () => {
-  const { login, backendMode } = useAuth();
+const Login: React.FC<{ ownerEntry?: boolean }> = ({ ownerEntry = false }) => {
+  const { login, backendMode, user, logout } = useAuth();
   const { t } = useLanguage();
   const navigate = useNavigate();
   const location = useLocation();
   const state = location.state as { from?: string; passwordChanged?: boolean } | null;
-  const from = safePath(state?.from) || peekReturn();
+  const from = ownerEntry ? '/owner' : safePath(state?.from) || peekReturn();
   // Arriving right after choosing a new password (ResetPassword signs out first).
   const passwordChanged = !!state?.passwordChanged;
   const [remember, setRemember] = useState(true);
@@ -32,6 +32,11 @@ const Login: React.FC = () => {
     setError('');
     const result = await login(mail, pass, remember);
     setSubmitting(false);
+    if (ownerEntry && result.ok) {
+      // The launch gate decides whether to admit the authenticated session.
+      setPassword('');
+      return;
+    }
     if (result.ok) {
       // Back to the page that asked for a login, or the start page of the role
       // (or owner view) it signed in with. Navigate right away, before the
@@ -68,8 +73,14 @@ const Login: React.FC = () => {
         </div>
 
         <div className="bg-white rounded-2xl shadow-xl p-8">
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">{t('login.title')}</h2>
-          <p className="text-gray-600 mb-6">{t('login.subtitle')}</p>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2">{ownerEntry ? 'Acceso de propietario' : t('login.title')}</h2>
+          <p className="text-gray-600 mb-6">{ownerEntry ? 'Inicia sesión con tu cuenta de propietario de Fans Reserve.' : t('login.subtitle')}</p>
+          {ownerEntry && user && (
+            <div role="alert" className="mb-4 text-sm text-gray-700">
+              Esta sesión no tiene acceso de propietario.
+              <button type="button" onClick={() => void logout()} className="ml-2 underline">Cerrar sesión</button>
+            </div>
+          )}
 
           {passwordChanged && !error && (
             <div role="status" className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-4 text-sm" data-testid="password-changed">
@@ -90,6 +101,7 @@ const Login: React.FC = () => {
                 <i aria-hidden="true" className="fas fa-envelope absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
                 <input
                   type="email"
+                  autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="w-full pl-10 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-pink-500 focus:border-transparent outline-none transition"
@@ -104,6 +116,7 @@ const Login: React.FC = () => {
                 <i aria-hidden="true" className="fas fa-lock absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"></i>
                 <input
                   type={showPassword ? 'text' : 'password'}
+                  autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="w-full pl-10 pr-12 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-pink-500 focus:border-transparent outline-none transition"
@@ -120,7 +133,7 @@ const Login: React.FC = () => {
                 <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} className="w-4 h-4 text-pink-600 border-gray-300 rounded focus:ring-pink-500" />
                 <span className="ml-2 text-sm text-gray-600">{t('login.remember')}</span>
               </label>
-              <Link to="/forgot-password" className="text-sm text-pink-600 hover:text-pink-700">{t('login.forgot')}</Link>
+              {!ownerEntry && <Link to="/forgot-password" className="text-sm text-pink-600 hover:text-pink-700">{t('login.forgot')}</Link>}
             </div>
 
             <button type="submit" disabled={submitting} className="w-full disabled:opacity-60 bg-gradient-to-r from-pink-500 to-purple-600 text-white py-3 rounded-xl font-bold hover:opacity-90 transition-all shadow-lg">
@@ -134,17 +147,17 @@ const Login: React.FC = () => {
               <div className="relative flex justify-center text-sm"><span className="px-4 bg-white text-gray-500">o</span></div>
             </div>
             <div className="mt-4">
-              <SocialLoginButtons from={from} onError={setError} />
+              <SocialLoginButtons from={from} ownerEntry={ownerEntry} onError={setError} />
             </div>
           </div>
 
-          <p className="text-center text-sm text-gray-600 mt-6">
+          {!ownerEntry && <p className="text-center text-sm text-gray-600 mt-6">
             {t('login.noAccount')}{' '}
             <Link to="/register" className="text-pink-600 font-medium hover:text-pink-700">{t('login.register')}</Link>
-          </p>
+          </p>}
         </div>
 
-        {offlineDemoEnabled && backendMode === 'local' && (
+        {!ownerEntry && offlineDemoEnabled && backendMode === 'local' && (
         <section className="mt-4 rounded-2xl border border-line bg-white/70 p-4" aria-labelledby="demo-access">
           <p id="demo-access" className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">
             <i aria-hidden="true" className="fas fa-flask mr-1.5"></i>{t('login.demo')}

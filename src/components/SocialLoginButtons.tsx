@@ -7,6 +7,7 @@ export const SOCIAL_INTENT_KEY = 'social_intent';
 export interface SocialIntent {
   role?: UserRole;
   from?: string;
+  ownerEntry?: boolean;
 }
 
 const GoogleIcon = () => (
@@ -36,14 +37,14 @@ const PROVIDERS: { id: SocialProvider; label: string; Icon: React.FC }[] = [
 
 // "Continuar con Google". Works for both sign-in and sign-up: a new
 // account picks fan or creator and accepts the terms on /auth/callback.
-const SocialLoginButtons: React.FC<{ role?: UserRole; from?: string; onError: (message: string) => void }> = ({ role, from, onError }) => {
+const SocialLoginButtons: React.FC<{ role?: UserRole; from?: string; ownerEntry?: boolean; onError: (message: string) => void }> = ({ role, from, ownerEntry, onError }) => {
   const { signInWithProvider } = useAuth();
   const [busy, setBusy] = useState<SocialProvider | null>(null);
 
   const start = async (provider: SocialProvider) => {
     setBusy(provider);
     onError('');
-    writeJSON(SOCIAL_INTENT_KEY, { role, from } satisfies SocialIntent);
+    writeJSON(SOCIAL_INTENT_KEY, { role, from, ownerEntry } satisfies SocialIntent);
     const result = await signInWithProvider(provider);
     // On success the browser is already leaving for the provider.
     if (!result.ok) {

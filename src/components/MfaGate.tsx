@@ -11,6 +11,7 @@ const MfaGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const { user, logout, refreshUser } = useAuth();
   const { t } = useLanguage();
   const mfa = backend.mfa;
+  const [checked, setChecked] = useState<{ userId: string; error: boolean }>();
   const [factorId, setFactorId] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
@@ -20,16 +21,32 @@ const MfaGate: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   useEffect(() => {
     let active = true;
     setFactorId(null);
+    setChecked(undefined);
     if (!mfa || !user) return;
     mfa
       .status()
-      .then((s) => active && setFactorId(s.needsCode ? s.factorId : null))
-      .catch(() => {});
+      .then((s) => {
+        if (!active) return;
+        setFactorId(s.needsCode ? s.factorId : null);
+        setChecked({ userId: user.id, error: s.needsCode && !s.factorId });
+      })
+      .catch(() => {
+        if (active) setChecked({ userId: user.id, error: true });
+      });
     return () => {
       active = false;
     };
   }, [mfa, user?.id]);
 
+  if (mfa && user?.isOwner && (checked?.userId !== user.id || checked.error)) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-4 px-4">
+        {checked?.error
+          ? <><p role="alert">No se pudo comprobar la seguridad de la sesión.</p><button onClick={() => window.location.reload()} className="underline">Reintentar</button><button onClick={() => void logout()} className="underline">Cerrar sesión</button></>
+          : <p role="status">Comprobando la seguridad de la sesión…</p>}
+      </div>
+    );
+  }
   if (!mfa || !user || !factorId) return <>{children}</>;
 
   const submit = async (e: React.FormEvent) => {
