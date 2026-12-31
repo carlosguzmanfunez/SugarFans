@@ -789,9 +789,11 @@ export const createSupabaseBackend = (url: string, anonKey: string): Backend => 
       return error ? fail(translateAuthError(error.message)) : ok;
     },
 
-    async addPost(user, content, isLocked, media, asProfileId) {
+    async addPost(user, content, isLocked, media, asProfileId, submissionId) {
       if (!content.trim() && !media) return fail('Escribe algo o añade una foto o video');
+      if (submissionId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(submissionId)) return fail('No se pudo recuperar esta publicación. Vuelve a abrir el formulario.');
       const { error } = await sb.from('creator_posts').insert({
+        ...(submissionId ? { id: submissionId } : {}),
         creator_id: user.id,
         content: content.trim(),
         is_locked: isLocked,
@@ -800,7 +802,19 @@ export const createSupabaseBackend = (url: string, anonKey: string): Backend => 
         // The server keeps it only for admins posting as a managed profile.
         creator_profile_id: asProfileId ?? null,
       });
-      return error ? dbError(error, 'No se pudo publicar') : ok;
+      if (!error) return ok;
+      // A lost response may hide a committed INSERT. The primary key prevents
+      // duplicates; recover success only for this author's exact same payload.
+      // Never upsert: a retry must not overwrite an existing post.
+      if (submissionId) {
+        const { data: existing } = await sb.from('creator_posts')
+          .select('creator_id,content,is_locked,media_path,media_type,creator_profile_id')
+          .eq('id', submissionId).eq('creator_id', user.id).maybeSingle();
+        if (existing && existing.content === content.trim() && existing.is_locked === isLocked
+          && existing.media_path === (media?.path ?? null) && existing.media_type === (media?.type ?? null)
+          && (!asProfileId || existing.creator_profile_id === asProfileId)) return ok;
+      }
+      return dbError(error, 'No pudimos confirmar la publicación. Conservamos tu intento; vuelve a pulsar Publicar cuando tengas conexión.');
     },
 
     async deletePost(_user, postId) {

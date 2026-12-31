@@ -16,9 +16,10 @@ let holdBalance=false,failBalance=false,heldReady,releaseBalance;
 try {
  fixture=await financeFixture({incidentMigration:true});await fixture.reset();await fixture.sale();await fixture.sale('diego','other',100);await fixture.sale('next','creator',25,.8,'2026-10-27T12:00:00Z');
  const signatures={finance_case_list:['p_offset','p_limit','p_reference'],finance_case_preview:['p_id'],finance_case_act:['p_id','p_key','p_expected','p_action','p_party','p_category','p_evidence','p_reason','p_notice','p_followup'],finance_operations:[],finance_overview:[],finance_creator_balance:[],finance_batch_detail:['p_id'],finance_batch_freeze:['p_key','p_cutoff','p_expected'],finance_batch_cancel:['p_id','p_reason'],finance_creator_adjust:['p_user','p_amount','p_reason','p_key','p_reference','p_reverses'],finance_journal_export:['p_month']};
+ Object.assign(signatures, { finance_payout_groups: ['p_batch'], finance_payout_group: ['p_id'], payout_calendar_policy: [] });
  await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import AdminFinance from './src/components/AdminFinance';import {createSupabaseFinance} from './src/lib/backend/supabaseFinance';import {backend} from './src/lib/backend';import {useCreatorBalance} from './src/lib/useCreatorBalance';
  const client={rpc:async(name,args)=>{const response=await fetch('/rpc',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({name,args})});return response.json();}};
- const finance=createSupabaseFinance(client);backend.finance=finance;
+ const finance=createSupabaseFinance(client);backend.finance=finance;backend.platform.payoutCalendar=async()=>{const {data,error}=await client.rpc('payout_calendar_policy',{});return !error&&data?{legacyCutoff:data.legacy_cutoff}:null;};
  function BalanceProbe(){const b=useCreatorBalance('${CREATOR}');return <div><button onClick={b.reload}>Consultar saldo de prueba</button><p data-testid="balance-ready">{String(b.ready)}</p><p data-testid="balance-value">{b.data?.available??'—'}</p></div>;}
  createRoot(document.getElementById('root')).render(location.pathname==='/balance-test'?<BalanceProbe/>:<AdminFinance api={finance}/>);`,resolveDir:process.cwd(),loader:'tsx'},
    outfile:join(folder,'app.js'),bundle:true,format:'esm',platform:'browser',define:{'import.meta.env':JSON.stringify({MODE:'offline'})},logLevel:'silent'});
@@ -50,12 +51,16 @@ try {
  page.on('pageerror',e=>errors.push(e.message));await page.route('**/*',route=>{
    if(new URL(route.request().url()).origin===origin)return route.continue();unexpected.push(route.request().url());return route.abort();
  });
- await page.goto(origin);await page.getByRole('button',{name:'Revisar y apartar lote',exact:true}).waitFor();
+ await page.goto(origin);
+ await page.getByRole('navigation',{name:'Secciones de pagos'}).getByRole('button',{name:'Preparar pagos',exact:true}).click();
+ await page.getByRole('button',{name:'Revisar y apartar lote',exact:true}).waitFor();
  await page.getByRole('button',{name:'Revisar y apartar lote',exact:true}).click();await page.getByRole('button',{name:'Confirmar apartado',exact:true}).click();
  await page.getByRole('alert').filter({hasText:'No pudimos confirmar'}).waitFor();assert.equal((await fixture.q('select * from finance_batches')).length,1);
  await page.getByRole('button',{name:'Confirmar apartado',exact:true}).click();await page.getByTestId('finance-batch-detail').waitFor();
  assert.equal((await fixture.q('select * from finance_batches')).length,1);assert.equal((await fixture.q('select * from finance_allocations')).length,2);
  await page.getByText('Ver ganancias asignadas (1)',{exact:true}).first().click();
+ await page.getByRole('button',{name:'Libros y ajustes',exact:true}).click();
+ await page.locator('input[type="month"]').fill('2026-10');
  const downloadPromise=page.waitForEvent('download');await page.getByRole('button',{name:'Descargar asientos CSV'}).click();const download=await downloadPromise;await download.saveAs(join(output,'asientos-prueba.csv'));
  const csv=readFileSync(join(output,'asientos-prueba.csv'),'utf8');assert.match(csv,/Debe USD/);assert.match(csv,/Haber USD/);
  await page.getByRole('button',{name:'Registrar una corrección',exact:true}).click();await page.getByLabel('Creador',{exact:true}).selectOption(CREATOR);
@@ -64,6 +69,7 @@ try {
  assert.equal(Number((await fixture.q('select creator_available_balance($1) as n',[CREATOR]))[0].n),-10);
  await page.getByRole('button',{name:'Revertir corrección',exact:true}).click();await page.getByLabel('Motivo',{exact:true}).fill('Reversión del descuento virtual de prueba');await page.getByRole('button',{name:'Confirmar reversión',exact:true}).click();
  await page.getByText('Reversión del descuento virtual de prueba',{exact:false}).waitFor();assert.equal(Number((await fixture.q('select creator_available_balance($1) as n',[CREATOR]))[0].n),0);
+ await page.getByRole('navigation',{name:'Secciones de pagos'}).getByRole('button',{name:'Preparar pagos',exact:true}).click();
  await page.getByLabel('Motivo para liberar esta reserva').fill('Liberar lote virtual para corregir la lista');await page.getByRole('button',{name:'Liberar reserva sin envíos',exact:true}).click();
  await page.getByRole('button',{name:'Revisar y apartar lote',exact:true}).waitFor();assert.equal(Number((await fixture.q('select creator_available_balance($1) as n',[CREATOR]))[0].n),160);
  await page.getByRole('button',{name:'Revisar y apartar lote',exact:true}).click();await page.getByRole('button',{name:'Confirmar apartado',exact:true}).click();await page.getByTestId('finance-batch-detail').waitFor();

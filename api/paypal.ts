@@ -578,13 +578,50 @@ const webhook = async (request: Request, e: Env): Promise<Response> => {
 
 // --- Handlers -----------------------------------------------------------------
 
+// Keep Reserve refunds closed outside explicitly enabled Sandbox runs.
+const reserveRefundsEnabled = (e: Env) => e.mode === 'sandbox' && process.env.RESERVE_REFUNDS_ENABLED === 'true';
+const refundReserve = async (e: Env, token: string, requestId: unknown, feePart = false): Promise<Response> => {
+  if (!reserveRefundsEnabled(e)) return json(403, { error: 'Los envíos de devoluciones están desactivados. La solicitud sigue registrada para atención.' });
+  const id = typeof requestId === 'string' ? requestId : '';
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return json(400, { error: 'Falta la solicitud de devolución.' });
+  const prepareName = feePart ? 'reserve_refund_fee_send_prepare' : 'reserve_refund_prepare';
+  const args = feePart ? { p_part: id } : { p_id: id };
+  const plan = await supabase('/rest/v1/rpc/' + prepareName, asUser(token), args);
+  if (!plan.ok) return json(403, { error: plan.error || 'No puedes ejecutar esta devolución.' });
+  if (feePart && (plan.data.environment !== e.mode || plan.data.sender !== e.clientId))
+    return json(409, { error: 'La conexión no corresponde al cobro original. Conservamos el ajuste para revisión.' });
+  if (plan.data.state === 'completed') return json(200, { ok: true });
+  if (!/^[A-Za-z0-9-]+$/.test(plan.data.capture)) return json(409, { error: 'El cobro requiere revisión manual.' });
+  const amount = Number(plan.data.amount);
+  if (!Number.isFinite(amount) || amount <= 0 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.000001)
+    return json(409, { error: 'El importe de la devolución requiere revisión.' });
+  // Validate approval before OAuth. An OAuth failure must not consume the one
+  // outgoing attempt; an uncertain send still waits for a canonical receipt.
+  const ppToken = await paypalToken(e);
+  const claim = await supabase('/rest/v1/rpc/' + (feePart ? 'reserve_refund_fee_claim' : 'reserve_refund_claim'), asUser(token), args);
+  if (!claim.ok) return json(409, { error: claim.error });
+  if (!claim.data.send) {
+    if (claim.data.refundId) return refundWebhook(e, ppToken, { id: `provider-query/refund/${claim.data.refundId}`, event_type: 'PAYMENT.CAPTURE.REFUNDED', resource: { id: claim.data.refundId } });
+    return json(409, { error: 'El envío anterior necesita comprobación antes de repetirlo. No se enviará otra devolución.' });
+  }
+  const refund = await paypal(e, ppToken, `/v2/payments/captures/${plan.data.capture}/refund`, {
+    amount: { value: amount.toFixed(2), currency_code: 'USD' },
+    note_to_payer: feePart ? 'Ajuste de la devolución de tu reserva: comisión reintegrada por PayPal.' : 'Devolución de tu reserva en Fans Reserve.',
+    ...(feePart ? { custom_id: plan.data.customId } : {}),
+  }, plan.data.requestKey);
+  if (refund.status >= 300 || !refund.data?.id) return json(409, { error: 'La devolución requiere comprobación. Conservamos la misma referencia; no envíes un pago aparte.' });
+  const receipt = await rpc(e, feePart ? 'reserve_refund_fee_sent' : 'reserve_refund_sent', { ...args, p_ref: refund.data.id });
+  if (!receipt.ok) return json(409, { error: 'PayPal respondió; falta guardar y conciliar el comprobante. No repitas la devolución.' });
+  return refundWebhook(e, ppToken, { id: `provider-query/refund/${refund.data.id}`, event_type: 'PAYMENT.CAPTURE.REFUNDED', resource: { id: refund.data.id } });
+};
+
 // Browser configuration only. The PayPal client ID is intentionally public;
 // no secret metadata, key lengths or OAuth diagnostic errors are exposed here.
 // An enabled response indicates configuration is present, not PayPal approval.
 export async function GET(): Promise<Response> {
   const e = env();
   const enabled = !!(e.clientId && e.secret && e.serviceKey);
-  return json(200, { enabled, clientId: enabled ? e.clientId : null, env: e.mode, refundsEnabled: e.mode === 'sandbox' && process.env.RESERVE_REFUNDS_ENABLED === 'true' });
+  return json(200, { enabled, clientId: enabled ? e.clientId : null, env: e.mode, refundsEnabled: reserveRefundsEnabled(e) });
 }
 
 // POST /api/paypal {action: 'create', kind, params} → {orderId}
@@ -634,6 +671,15 @@ export async function POST(request: Request): Promise<Response> {
   }
 
   try {
+    if (body.action === 'reserve-refund') return await refundReserve(e, token, body.requestId);
+    if (body.action === 'reserve-refund-fee') return await refundReserve(e, token, body.partId, true);
+    if (['reserve-refund-fee-preview', 'reserve-refund-fee-approve', 'reserve-refund-fee-finish'].includes(body.action)) {
+      if (!reserveRefundsEnabled(e)) return json(403, { error: 'Los ajustes de devolución están apagados.' });
+      const preview = body.action === 'reserve-refund-fee-preview';
+      const result = await supabase('/rest/v1/rpc/' + (preview ? 'reserve_refund_fee_preview' : body.action === 'reserve-refund-fee-finish' ? 'reserve_refund_fee_finish' : 'reserve_refund_fee_approve'), asUser(token),
+        preview ? { p_id: body.requestId } : { p_id: body.requestId, p_expected: body.expected, p_key: body.key, p_note: body.note });
+      return result.ok ? json(200, result.data) : json(403, { error: result.error || 'No pudimos comprobar el saldo a favor del fan.' });
+    }
     const ppToken = await paypalToken(e);
 
     if (body.action === 'create') {
@@ -717,28 +763,6 @@ export async function POST(request: Request): Promise<Response> {
       }
 
       return json(409,{error:'El cobro quedó guardado y falta comprobar su resultado o lo que descontó PayPal. No repitas el pago; su referencia se conserva para revisión.',captureId:capture.id,pending:true});
-    }
-
-    if (body.action === 'reserve-refund') {
-      // Explicit QA-only execution; Production remains closed until separately approved.
-      if (e.mode !== 'sandbox' || process.env.RESERVE_REFUNDS_ENABLED !== 'true') return json(403, { error: 'Los envíos de devoluciones están desactivados. La solicitud sigue registrada para atención.' });
-      const id = typeof body.requestId === 'string' ? body.requestId : '';
-      if (!/^[0-9a-f-]{36}$/i.test(id)) return json(400, { error: 'Falta la solicitud de devolución.' });
-      const plan = await supabase('/rest/v1/rpc/reserve_refund_prepare', asUser(token), { p_id: id });
-      if (!plan.ok) return json(403, { error: plan.error || 'No puedes ejecutar esta devolución.' });
-      if (plan.data.state === 'completed') return json(200, { ok: true });
-      if (!/^[A-Za-z0-9-]+$/.test(plan.data.capture)) return json(409, { error: 'El cobro requiere revisión manual.' });
-      const claim = await supabase('/rest/v1/rpc/reserve_refund_claim', asUser(token), { p_id: id });
-      if (!claim.ok) return json(409, { error: claim.error });
-      if (!claim.data.send) {
-        if (claim.data.refundId) return refundWebhook(e, ppToken, { id: `provider-query/refund/${claim.data.refundId}`, event_type: 'PAYMENT.CAPTURE.REFUNDED', resource: { id: claim.data.refundId } });
-        return json(409, { error: 'El envío anterior necesita comprobación antes de repetirlo. No se enviará otra devolución.' });
-      }
-      const refund = await paypal(e, ppToken, `/v2/payments/captures/${plan.data.capture}/refund`, { amount: { value: Number(plan.data.amount).toFixed(2), currency_code: 'USD' } }, plan.data.requestKey);
-      if (refund.status >= 300 || !refund.data?.id) return json(409, { error: 'La devolución requiere comprobación. Conservamos la misma referencia; no envíes un pago aparte.' });
-      const receipt = await rpc(e, 'reserve_refund_sent', { p_id: id, p_ref: refund.data.id });
-      if (!receipt.ok) return json(409, { error: 'PayPal respondió; falta guardar y conciliar el comprobante. No repitas la devolución.' });
-      return refundWebhook(e, ppToken, { id: `provider-query/refund/${refund.data.id}`, event_type: 'PAYMENT.CAPTURE.REFUNDED', resource: { id: refund.data.id } });
     }
 
     if (body.action === 'subscribe') {

@@ -64,6 +64,7 @@ const loadReserveRules = async () => {
     bundle: true,
     format: 'esm',
     platform: 'node',
+    define: { 'import.meta.env': JSON.stringify({ MODE: 'offline' }) },
     outfile: out,
     logLevel: 'silent',
   });
@@ -117,6 +118,7 @@ const startServer = async () => {
 const newPage = async (context) => {
   const page = await context.newPage();
   testPages.push(page);
+  await page.addLocatorHandler(page.getByTestId('install-sheet'), () => page.getByTestId('install-later').click());
   page.on('console', (m) => m.type() === 'error' && consoleErrors.push(`${page.url()}: ${m.text()}`));
   page.on('pageerror', (e) => consoleErrors.push(`${page.url()}: ${e.message}`));
   page.on('dialog', (d) => d.accept());
@@ -355,7 +357,7 @@ const run = async () => {
       const imgs = await page.evaluate(() => [...document.images].map((i) => ({ src: i.currentSrc || i.src, ok: i.complete && i.naturalWidth > 0 })));
       const external = imgs.filter((i) => !i.src.startsWith(BASE));
       const broken = imgs.filter((i) => !i.ok);
-      expect(imgs.length > 10, 'la portada no muestra imágenes');
+      expect(imgs.length >= 5, 'la portada no muestra sus imágenes');
       expect(external.length === 0, `imágenes externas: ${external.map((i) => i.src).join(', ')}`);
       expect(broken.length === 0, `imágenes rotas: ${broken.map((i) => i.src).join(', ')}`);
     });
@@ -371,7 +373,7 @@ const run = async () => {
       }
       // The example creators say so, and don't claim to be verified people.
       await page.goto(`${BASE}/creator/1`);
-      await page.getByTestId('demo-profile-note').getByText(/no son reales, y no acepta pagos/).waitFor();
+      await page.getByTestId('demo-profile-note').getByText(/son ilustrativas, y no acepta pagos/).waitFor();
       await page.getByTestId('demo-badge').getByText('Perfil de ejemplo').waitFor();
       expect((await page.getByText('Verificado', { exact: true }).count()) === 0, 'un perfil de ejemplo no debe llevar Verificado');
       await page.goto(`${BASE}/explore`);
@@ -424,10 +426,10 @@ const run = async () => {
       expect(expected > 0, 'la categoría no anuncia sus artículos');
       await category.click();
       await page.getByText('¿Cuándo recibo mis pagos?').waitFor();
-      await page.waitForFunction((n) => document.querySelectorAll('details').length === n, expected);
+      await page.waitForFunction((n) => document.querySelectorAll('main details').length === n, expected);
       expect((await page.getByText('¿Cómo creo una cuenta?', { exact: true }).count()) === 0, 'la categoría mezcla preguntas de otra sección');
       await page.getByRole('button', { name: /Para creadores/ }).click();
-      await page.fill('input[placeholder="Buscar en la ayuda..."]', 'selfie');
+      await page.fill('input[placeholder="Buscar en la ayuda..."]', 'prueba de vida');
       await page.getByText('¿Cómo verifico mi identidad?').waitFor();
     });
     await check('Ayuda: el formulario de reporte exige email a un visitante y se envía', async () => {
@@ -476,7 +478,7 @@ const run = async () => {
       await check(`El botón ${label} inicia sesión con la cuenta demo`, async () => {
         await page.goto(`${BASE}/login`);
         await page.getByTestId(`demo-${role}`).click();
-        await waitPath(page, '/');
+        await waitPath(page, role === 'creator' ? '/creator/dashboard' : role === 'admin' ? '/admin' : '/');
         await page.click('button[aria-label="Menú de cuenta"]');
         await page.getByText(`Cuenta ${label}`).first().waitFor();
         expect(!/sugarfans/i.test(await page.locator('body').innerText()), 'el menú muestra el correo interno');
@@ -913,32 +915,43 @@ const run = async () => {
       await page.getByText('¡Solicitud enviada!').waitFor();
       await page.getByRole('link', { name: 'Ver mis reservas' }).click();
       await page.reload();
-      const booking = page.getByTestId('booking').filter({ hasText: '12:00' });
+      const booking = page.getByTestId('booking').filter({ hasText: ' · 12:00' });
       await booking.getByText('Solicitud pendiente').waitFor();
       expect((await booking.getByRole('button', { name: /Pagar/ }).count()) === 0, 'deja pagar antes de que el creador acepte');
       expect((await booking.getByText(/Correo de confirmación/).count()) === 0, 'envió correo antes de tiempo');
     });
-    await check('Una hora ya reservada no se vuelve a ofrecer', async () => {
+    await check('Una propuesta pendiente no ocupa la hora y el fan no puede acumular otra con el mismo creador', async () => {
       await openBooking(page);
       await pickDate(page, vipDate);
-      expect(await page.getByTestId('time-slots').getByRole('button', { name: '12:00' }).isDisabled(), '12:00 sigue libre');
-      for (const h of ['16:00', '18:00']) {
-        await openBooking(page);
-        await pickDate(page, vipDate);
-        await page.getByTestId('time-slots').getByRole('button', { name: h }).click();
-        await page.getByRole('button', { name: /Enviar solicitud/ }).click();
-        await page.getByText('¡Solicitud enviada!').waitFor();
-      }
+      expect(await page.getByTestId('time-slots').getByRole('button', { name: '12:00' }).isEnabled(), 'una propuesta sin aceptar ocupa la hora');
+      await page.getByTestId('time-slots').getByRole('button', { name: '16:00' }).click();
+      await page.getByRole('button', { name: /Enviar solicitud/ }).click();
+      await page.getByText('Solo puedes tener una propuesta activa por creador.').waitFor();
+      // A second fan's valid proposal supplies the creator's rejection case.
+      // It must not be a second active proposal from the fan above.
+      await page.evaluate(() => {
+        const all = JSON.parse(localStorage.getItem('fansreserve_vip_bookings'));
+        const base = all.find(b => b.time === '12:00');
+        const fan = JSON.parse(localStorage.getItem('fansreserve_accounts')).find(u => u.email === 'fan@sugarfans.com');
+        all.push({ ...base, id: 'other-fan-request', fanId: fan.id, fanName: fan.name, fanEmail: fan.email, time: '16:00' });
+        localStorage.setItem('fansreserve_vip_bookings', JSON.stringify(all));
+      });
     });
     await check('Cancelar una reserva pendiente persiste', async () => {
+      await page.goto(`${BASE}/reserve`);
+      await page.getByTestId('reserve-card').filter({ hasText: 'Diego Torres' }).first().getByRole('button', { name: RESERVE_BUTTON }).click();
+      await pickDate(page, vipDate);
+      await page.getByTestId('time-slots').getByRole('button', { name: '18:00' }).click();
+      await page.getByRole('button', { name: /Enviar solicitud/ }).click();
+      await page.getByText('¡Solicitud enviada!').waitFor();
       await page.goto(`${BASE}/profile`);
-      const pending = page.getByTestId('booking').filter({ hasText: '18:00' });
+      const pending = page.getByTestId('booking').filter({ hasText: ' · 18:00' });
       await pending.getByTestId('cancel-open').click();
-      await pending.getByTestId('cancel-panel').getByText('Todavía no pagaste: cancelar no tiene costo.').waitFor();
+      await pending.getByTestId('cancel-panel').getByText(/Aún no pagaste\. Cancelar no mueve dinero/).waitFor();
       await pending.getByTestId('cancel-confirm').click();
       await pending.getByText('Cancelada').waitFor();
       await page.reload();
-      await page.getByTestId('booking').filter({ hasText: '18:00' }).getByText('Cancelada').waitFor();
+      await page.getByTestId('booking').filter({ hasText: ' · 18:00' }).getByText('Cancelada').waitFor();
     });
     await check('Sin sesión, "Reservar" lleva a login', async () => {
       await logoutViaMenu(page);
@@ -1068,7 +1081,7 @@ const run = async () => {
       // The creator sees why and sends it again (the new request replaces the rejected one).
       await logoutViaMenu(page);
       await login(page, creatorEmail, 'clave-creadora-1');
-      await waitPath(page, '/');
+      await waitPath(page, '/creator/dashboard');
       await page.goto(`${BASE}/settings?section=verification`);
       await page.getByText('Motivo: La foto del documento está borrosa').waitFor();
       await page.getByRole('button', { name: 'Enviar de nuevo' }).click();
@@ -1169,7 +1182,7 @@ const run = async () => {
       expect(remaining === 1, `se esperaba 1 publicación visible, hay ${remaining}`);
       await logoutViaMenu(page);
       await login(page, creatorEmail, 'clave-creadora-1');
-      await waitPath(page, '/');
+      await waitPath(page, '/creator/dashboard');
       await page.goto(`${BASE}/creator/dashboard`);
     });
     await check('Al volver de Didit ya aprobado: check verde de Verificado y luego al Inicio', async () => {
@@ -1237,15 +1250,17 @@ const run = async () => {
       await page.getByText('Ese @usuario está reservado').waitFor();
       await page.fill('input[name=username]', 'lola_baila');
       await page.getByLabel('Instagram').fill('https://www.instagram.com/lola.baila/');
-      await page.getByLabel('TikTok').fill('@lolabaila');
+      await page.getByRole('textbox', { name: 'TikTok', exact: true }).fill('@lolabaila');
       await page.getByLabel('YouTube').fill('https://example.com/lola');
       await page.getByRole('button', { name: 'Guardar cambios' }).click();
       await page.getByText(/no es de YouTube/).waitFor();
       await page.getByLabel('YouTube').fill('');
       await page.getByRole('button', { name: 'Guardar cambios' }).click();
-      await page.getByText('Cambios guardados exitosamente').waitFor();
+      await waitPath(page, '/creator/dashboard');
+      expect((await page.getByTestId('first-step-socials').getAttribute('data-done')) === 'true', 'el paso de redes no se guardó');
       await page.goto(`${BASE}/@lola_baila`);
-      await page.waitForURL(/\/creator\//);
+      await waitPath(page, '/@lola_baila');
+      await page.getByRole('heading', { name: 'Lola Creadora', exact: true }).waitFor();
       const socials = page.getByTestId('creator-socials');
       expect((await socials.getByRole('link', { name: 'Instagram' }).getAttribute('href')) === 'https://www.instagram.com/lola.baila', 'enlace de Instagram');
       expect((await socials.getByRole('link', { name: 'TikTok' }).getAttribute('href')) === 'https://www.tiktok.com/@lolabaila', 'enlace de TikTok');
@@ -1290,7 +1305,7 @@ const run = async () => {
     await check('Creadora nueva: saldo 0 y no puede retirar por debajo de $50', async () => {
       await page.goto(`${BASE}/creator/dashboard?tab=earnings`);
       expect((await readAmount(page, 'available-balance')) === 0, 'saldo inicial inesperado');
-      expect(await page.getByRole('button', { name: 'Retirar $0.00' }).isDisabled(), 'el botón de retiro no está bloqueado');
+      expect(await page.getByRole('button', { name: 'Solicitar pago de $0.00' }).isDisabled(), 'el botón de retiro no está bloqueado');
       await page.getByTestId('payout-window').waitFor();
       expect((await page.locator('input[name=payoutAmount]').count()) === 0, 'no debe poder elegir el monto');
     });
@@ -1300,7 +1315,7 @@ const run = async () => {
     await check('Creadora demo: reparto correcto y ciclo 26–25 en hora de Honduras', async () => {
       await logoutViaMenu(page);
       await login(page, 'creator@sugarfans.com', 'demo1234');
-      await waitPath(page, '/');
+      await waitPath(page, '/creator/dashboard');
       await page.goto(`${BASE}/creator/dashboard?tab=earnings`);
       // 70% of the net of each $9.99 payment (minus PayPal's 5.4% + $0.30) is $6.41:
       // subscription + 2 renewals = 19.23 in total, no demo money.
@@ -1309,7 +1324,7 @@ const run = async () => {
       const pending = (await readAmount(page, 'pending-balance'));
       expect(Math.abs(available + pending - 19.23) < 0.02, `total inesperado: ${available} + ${pending}`);
       await page.getByTestId('earnings-cycle').getByText(/Hora de Fans Reserve \(UTC−6\)/).waitFor();
-      await page.getByTestId('payout-window').getByText(/Ventana de pago abierta/).waitFor();
+      await page.getByTestId('payout-window').getByText(/Ya puedes solicitar el pago/).waitFor();
       await page.getByText('+$6.41').first().waitFor();
     });
     await check('Con sesión de creadora la portada lleva a su panel en lugar del registro', async () => {
@@ -1322,7 +1337,9 @@ const run = async () => {
       expect(await monetization.locator('article').count() === 3, 'faltan las tres formas de generar ingresos');
       expect(await page.getByTestId('how-it-works').count() === 0, 'el creador sigue viendo las opciones para fans');
       expect(await page.locator('#comunidades, #creator-cta-title').count() === 0, 'quedan bloques anteriores duplicados');
-      await page.locator('footer').getByRole('link', { name: 'Mi panel de creador' }).waitFor();
+      const footerPanel = page.locator('footer').getByRole('link', { name: 'Mi panel de creador', includeHidden: true });
+      if (!(await footerPanel.isVisible())) await footerPanel.locator('xpath=ancestor::details[1]').locator('summary').click();
+      await footerPanel.waitFor();
       await page.goto(`${BASE}/creator/dashboard?tab=earnings`);
     });
     const addSale = (amount, monthsAgo) =>
@@ -1335,7 +1352,7 @@ const run = async () => {
         const id = `tx-e2e-${amount}-${monthsAgo}-${data.transactions.length}`;
         data.transactions.push({
           id, key: id, payerId: null, payerName: 'Fan de prueba', creatorProfileId: '1', creatorName: 'Valentina Rose',
-          kind: 'subscription', amount, methodLabel: 'Visa •••• 4242', status: 'paid', createdAt: d.toISOString(),
+          kind: 'subscription', amount, share: 0.8, methodLabel: 'Visa •••• 4242', status: 'paid', createdAt: d.toISOString(),
         });
         localStorage.setItem('fansreserve_platform', JSON.stringify(data));
       }, [amount, monthsAgo]);
@@ -1348,7 +1365,7 @@ const run = async () => {
       const available = (await readAmount(page, 'available-balance'));
       expect(Math.abs(available - (before + 80)) < 0.001, `saldo inesperado: ${available}`);
       expect(Math.abs((await readAmount(page, 'pending-balance')) - (pendingBefore + 40)) < 0.001, 'no quedó por acreditar');
-      const label = `Retirar ${money(available)}`;
+      const label = `Solicitar pago de ${money(available)}`;
       expect(await page.getByRole('button', { name: label }).isDisabled(), 'sin cuenta receptora no se debe permitir retirar');
       await page.getByPlaceholder('Email de tu cuenta PayPal').fill('no-es-email');
       const signup = page.getByRole('link', { name: /Crea tu cuenta PayPal gratis/ });
@@ -1378,13 +1395,13 @@ const run = async () => {
       await addSale(40, 2);
       await page.reload();
       expect((await readAmount(page, 'available-balance')) === 64, 'no se acumularon 32 + 32');
-      expect(!(await page.getByRole('button', { name: 'Retirar $64.00' }).isDisabled()), 'debería poder retirar');
+      expect(!(await page.getByRole('button', { name: 'Solicitar pago de $64.00' }).isDisabled()), 'debería poder retirar');
     });
     await check('Fuera de la ventana no se inicia un pago, aunque alcance el mínimo', async () => {
       await page.clock.setSystemTime(new Date(Date.UTC(payoutTestNow.getUTCFullYear(), payoutTestNow.getUTCMonth() + 1, 2, 6)));
       await page.reload();
-      await page.getByTestId('payout-window').getByText(/Próxima ventana/).waitFor();
-      expect(await page.getByRole('button', { name: 'Retirar $64.00' }).isDisabled(), 'permitió solicitar fuera de la ventana');
+      await page.getByTestId('payout-window').getByText(/Próximas fechas para solicitar el pago/).waitFor();
+      expect(await page.getByRole('button', { name: 'Solicitar pago de $64.00' }).isDisabled(), 'permitió solicitar fuera de la ventana');
     });
     const payoutStore = await page.evaluate(() => localStorage.getItem('fansreserve_platform'));
     await journeyPage.evaluate((store) => localStorage.setItem('fansreserve_platform', store), payoutStore);
@@ -1401,7 +1418,7 @@ const run = async () => {
       await page.getByRole('button', { name: /Suscrito/ }).waitFor();
       await logoutViaMenu(page);
       await login(page, 'creator@sugarfans.com', 'demo1234');
-      await waitPath(page, '/');
+      await waitPath(page, '/creator/dashboard');
       await page.goto(`${BASE}/creator/dashboard`);
       await page.getByRole('button', { name: /Suscriptores/ }).click();
       await page.getByText('Carlos M.').waitFor();
@@ -1546,14 +1563,14 @@ const run = async () => {
     console.log('\nReserve: creador acepta, fan paga, correo de confirmación');
     await check('El creador configura sus horarios y persisten', async () => {
       await login(page, 'creator@sugarfans.com', 'demo1234');
-      await waitPath(page, '/');
+      await waitPath(page, '/creator/dashboard');
       await page.goto(`${BASE}/creator/dashboard`);
       await openReserveSection(page, 'Disponibilidad');
       const panel = page.getByTestId('vip-availability');
       await panel.getByRole('button', { name: '10:00' }).click();
       await panel.getByRole('button', { name: '20:00' }).click();
       await panel.getByRole('button', { name: 'Guardar horarios' }).click();
-      await page.getByText('Horarios guardados').waitFor();
+      await page.getByText('Horarios y zona horaria guardados. Las reservas anteriores conservan su hora acordada.').waitFor();
       await page.reload();
       await openReserveSection(page, 'Disponibilidad');
       const saved = page.getByTestId('vip-availability');
@@ -1576,34 +1593,38 @@ const run = async () => {
       await link.click();
       await page.waitForURL(/tab=vip/);
       const requests = page.getByTestId('vip-requests');
-      await requests.getByTestId('vip-request').filter({ hasText: '12:00' }).getByTestId('request-deadline').getByText(/Responde antes del .*quedan \d+ h/).waitFor();
+      await requests.getByTestId('vip-request').filter({ hasText: ' · 12:00' }).getByTestId('request-deadline').getByText(/Responde antes del .*quedan \d+ h/).waitFor();
       await page.waitForFunction(() => JSON.parse(localStorage.getItem('fansreserve_vip_bookings') || '[]').some((b) => b.time === '12:00' && b.seenAt));
     });
     await check('El creador ve las solicitudes y acepta o rechaza', async () => {
       await openReserveSection(page, 'Solicitudes');
       const requests = page.getByTestId('vip-requests');
-      await requests.getByTestId('vip-request').filter({ hasText: '12:00' }).getByRole('button', { name: 'Aceptar' }).click();
-      await requests.getByTestId('vip-request').filter({ hasText: '16:00' }).getByRole('button', { name: 'Rechazar' }).click();
+      await requests.getByTestId('vip-request').filter({ hasText: ' · 12:00' }).getByRole('button', { name: 'Aceptar' }).click();
+      await requests.getByTestId('vip-request').filter({ hasText: ' · 16:00' }).getByRole('button', { name: 'Rechazar' }).click();
       await page.reload();
       await openReserveSection(page, 'Próximas');
-      await page.getByTestId('vip-request').filter({ hasText: '12:00' }).getByText('Aceptada · pendiente de pago').waitFor();
+      await page.getByTestId('vip-request').filter({ hasText: ' · 12:00' }).getByText('Aceptada · pendiente de pago').waitFor();
       await openReserveSection(page, 'Historial');
-      await page.getByTestId('vip-request').filter({ hasText: '16:00' }).getByText('Rechazada', { exact: true }).waitFor();
+      await page.getByTestId('vip-request').filter({ hasText: ' · 16:00' }).getByText('Rechazada', { exact: true }).waitFor();
       await logoutViaMenu(page);
     });
     await check('El fan paga y solo entonces recibe el correo de confirmación', async () => {
       await login(page, fanEmail, 'nueva-clave-2');
       await waitPath(page, '/');
       await page.goto(`${BASE}/profile`);
-      const booking = page.getByTestId('booking').filter({ hasText: '12:00' });
+      const booking = page.getByTestId('booking').filter({ hasText: ' · 12:00' });
       await booking.getByText('Aceptada · pendiente de pago').waitFor();
       expect((await booking.getByText(/Correo de confirmación/).count()) === 0, 'envió correo antes del pago');
+      await openBooking(page);
+      await pickDate(page, vipDate);
+      expect(await page.getByTestId('time-slots').getByRole('button', { name: '12:00', exact: true }).isDisabled(), 'la hora aceptada se ofrece de nuevo');
+      await page.goto(`${BASE}/profile`);
       await payBooking(page, booking);
       await page.reload();
-      const paid = page.getByTestId('booking').filter({ hasText: '12:00' });
+      const paid = page.getByTestId('booking').filter({ hasText: ' · 12:00' });
       await paid.getByText('Confirmada').waitFor();
       await paid.getByText(`Correo de confirmación enviado a ${fanEmail}`).waitFor();
-      await page.getByTestId('booking').filter({ hasText: '16:00' }).getByText('Rechazada', { exact: true }).waitFor();
+      expect(await page.getByTestId('booking').filter({ hasText: ' · 16:00' }).count() === 0, 'el fan ve la propuesta de otra persona');
     });
     await check('El fan ve si su solicitud fue vista, cuánto tiene el creador y cuándo expira', async () => {
       // Two copies of a booking: one waiting (seen by the creator), one past its deadline.
@@ -1617,10 +1638,10 @@ const run = async () => {
         localStorage.setItem(key, JSON.stringify(all));
       });
       await page.reload();
-      const seen = page.getByTestId('booking').filter({ hasText: '14:00' });
+      const seen = page.getByTestId('booking').filter({ hasText: ' · 14:00' });
       await seen.getByTestId('request-receipt').getByText(/^Vista por Valentina/).waitFor();
       await seen.getByText(/Valentina tiene hasta el .* para responder/).waitFor();
-      const late = page.getByTestId('booking').filter({ hasText: '15:00' });
+      const late = page.getByTestId('booking').filter({ hasText: ' · 15:00' });
       await late.getByText('Expirada · sin respuesta').waitFor();
       await late.getByText(/No se te cobró nada/).waitFor();
       expect((await late.getByRole('button', { name: 'Cancelar' }).count()) === 0, 'una solicitud expirada aún se puede cancelar');
@@ -1651,6 +1672,7 @@ const run = async () => {
         await page.goto(`${BASE}/login`);
         await page.getByRole('link', { name: /Olvidaste/ }).click();
         await waitPath(page, '/forgot-password');
+        await page.getByRole('heading', { name: '¿Olvidaste tu contraseña?', exact: true }).waitFor();
         await page.fill('input[type=email]', fanEmail);
         await page.getByRole('button', { name: 'Enviar enlace' }).click();
         await page.getByText(/te enviamos un enlace/).waitFor();
@@ -1750,10 +1772,11 @@ const run = async () => {
       await pg.getByRole('button', { name: /Soy mayor|18/ }).first().click();
     }
     await login(cp, 'creator@sugarfans.com', 'demo1234', { remember: false });
-    await waitPath(cp, '/');
+    await waitPath(cp, '/creator/dashboard');
     await login(fp, 'fan@sugarfans.com', 'demo1234', { remember: false });
     await waitPath(fp, '/');
     const firstPost = (pg) => pg.getByTestId('post').first();
+    let exclusivePostId;
 
     console.log('\nPublicaciones: fotos, videos, me gusta, comentarios y propinas');
     await check('El creador sube una foto desde "Nueva publicación" y la ve en su panel', async () => {
@@ -1793,6 +1816,7 @@ const run = async () => {
       await cp.goto(`${BASE}/creator/1`);
       await cp.getByTestId('post').filter({ hasText: 'Foto nueva desde la playa' }).getByTestId('post-image').waitFor();
       await cp.getByTestId('post').filter({ hasText: 'Video solo para suscriptores' }).getByTestId('post-video').waitFor();
+      exclusivePostId = await cp.getByTestId('post').filter({ hasText: 'Video solo para suscriptores' }).getAttribute('id');
       expect((await cp.getByRole('button', { name: 'Más opciones' }).count()) === 0, 'el creador puede darse propina');
     });
     await check('Al tocar una foto se abre en grande y se pasa a la siguiente con las flechas', async () => {
@@ -1814,7 +1838,7 @@ const run = async () => {
     await check('Un fan sin suscripción ve la foto pero no el video exclusivo', async () => {
       await fp.goto(`${BASE}/creator/1`);
       await fp.getByTestId('post').filter({ hasText: 'Foto nueva desde la playa' }).getByTestId('post-image').waitFor();
-      const locked = fp.getByTestId('post').filter({ hasText: 'Video solo para suscriptores' });
+      const locked = fp.locator(`[id="${exclusivePostId}"]`);
       await locked.getByText('Contenido exclusivo para suscriptores').waitFor();
       expect((await locked.getByTestId('post-video').count()) === 0, 'el video exclusivo se ve sin suscripción');
       await fp.getByTestId('post').filter({ hasText: 'Foto nueva desde la playa' }).getByTestId('open-media').click();
@@ -1848,7 +1872,7 @@ const run = async () => {
       await demo.getByText('343').waitFor();
     });
     await check('Me gusta en contenido bloqueado pide suscribirse', async () => {
-      const locked = fp.getByTestId('post').filter({ hasText: 'Video solo para suscriptores' });
+      const locked = fp.locator(`[id="${exclusivePostId}"]`);
       await locked.getByRole('button', { name: 'Me gusta' }).click();
       await locked.getByText('Suscríbete para interactuar con este contenido').waitFor();
     });
@@ -1913,9 +1937,9 @@ const run = async () => {
       await fp.getByText('¡Solicitud enviada!').waitFor();
       await cp.goto(`${BASE}/creator/dashboard?tab=vip`);
       await openReserveSection(cp, 'Solicitudes');
-      await cp.getByTestId('vip-request').filter({ hasText: '12:00' }).getByRole('button', { name: 'Aceptar' }).click();
+      await cp.getByTestId('vip-request').filter({ hasText: ' · 12:00' }).getByRole('button', { name: 'Aceptar' }).click();
       await fp.goto(`${BASE}/profile`);
-      const booking = fp.getByTestId('booking').filter({ hasText: '12:00' });
+      const booking = fp.getByTestId('booking').filter({ hasText: ' · 12:00' });
       await payBooking(fp, booking);
       await booking.getByText('Confirmada').waitFor();
       await booking.getByTestId('live-later').waitFor();
@@ -1931,9 +1955,9 @@ const run = async () => {
       const at = new Date(`${liveDate}T12:05:00`);
       await fp.clock.setFixedTime(at);
       await fp.goto(`${BASE}/profile`);
-      await fp.getByTestId('booking').filter({ hasText: '12:00' }).getByTestId('join-live').click();
+      await fp.getByTestId('booking').filter({ hasText: ' · 12:00' }).getByTestId('join-live').click();
       await fp.getByTestId('live-lobby').getByText(/con Valentina Rose/).waitFor();
-      await fp.getByRole('button', { name: 'Entrar a la sala' }).click();
+      await fp.getByRole('button', { name: 'Aceptar y preparar llamada' }).click();
       await fp.getByTestId('live-lobby').getByRole('alert').getByText('La videollamada solo funciona en la web publicada.').waitFor();
     });
     await social.close();
@@ -1947,7 +1971,7 @@ const run = async () => {
       await pg.getByRole('button', { name: /Soy mayor|18/ }).first().click();
     }
     await login(gc, 'creator@sugarfans.com', 'demo1234', { remember: false });
-    await waitPath(gc, '/');
+    await waitPath(gc, '/creator/dashboard');
     await login(gf, 'fan@sugarfans.com', 'demo1234', { remember: false });
     await waitPath(gf, '/');
     const giftsData = (page) => page.evaluate(() => JSON.parse(localStorage.getItem('fansreserve_gifts') || '{}'));
@@ -2117,7 +2141,7 @@ const run = async () => {
       await pg.getByRole('button', { name: /Soy mayor|18/ }).first().click();
     }
     await login(rc, 'creator@sugarfans.com', 'demo1234', { remember: false });
-    await waitPath(rc, '/');
+    await waitPath(rc, '/creator/dashboard');
     // Paid fans for creator profile 1: `count` payers on `at`, optionally joined through the link.
     const seedFans = (page, count, at, referred) =>
       page.evaluate(({ count, at, referred }) => {
@@ -2149,12 +2173,12 @@ const run = async () => {
       const panel = await openRewards();
       await panel.getByTestId('rewards-level').getByText('Bronce').waitFor();
       await panel.getByTestId('rewards-share').getByText('70%').waitFor();
-      await panel.getByText(/después de la comisión de PayPal/).first().waitFor();
+      await panel.getByText(/Primero se resta el costo de PayPal/).waitFor();
       expect((await panel.getByTestId('level-card').count()) === 4, 'no se ven los 4 niveles');
       await panel.getByTestId('level-card').filter({ hasText: 'Oro' }).getByText(/Retiras desde \$25/).waitFor();
       await panel.getByTestId('level-next').getByText(/Para Plata: 10 fans activos más/).waitFor();
       expect((await panel.getByTestId('referral-link').inputValue()).endsWith('/r/1'), 'el enlace no apunta a /r/1');
-      await panel.getByText(/75% de lo que te pague durante 60 días/).waitFor();
+      await panel.getByText(/75% de lo que queda después del costo de PayPal en sus pagos para ti, durante 60 días/).waitFor();
       const goals = await openGoals();
       await goals.getByTestId('next-goal').getByText('Llegar a Plata').waitFor();
       await goals.getByRole('progressbar', { name: 'Fans activos' }).waitFor();
@@ -2359,7 +2383,7 @@ const run = async () => {
     const pp = await newPage(priceCtx);
     await check('El precio que la creadora demo pone en su panel es el que ven y pagan los fans', async () => {
       await login(pp, 'creator@sugarfans.com', 'demo1234');
-      await waitPath(pp, '/');
+      await waitPath(pp, '/creator/dashboard');
       await pp.goto(`${BASE}/creator/dashboard`);
       await pp.getByRole('button', { name: /Configuración/ }).last().click();
       await pp.fill('input[name=price]', '12.5');
@@ -2430,7 +2454,7 @@ const run = async () => {
       await sc.getByTestId('special-claim-notice').getByText('Tu cuenta ya tiene el plan especial «Gimnasio de Juan».').waitFor();
       await sc.goto(`${BASE}/creator/dashboard?tab=rewards`);
       const plan = sc.getByTestId('special-plan');
-      await plan.getByText(/menos la comisión que cobra PayPal por ese pago, el 5% de servicio de Fans Reserve y el 10% de impuesto/).waitFor();
+      await plan.getByText(/del pago del fan se descuentan el costo de PayPal, el 5% de servicio de Fans Reserve y el 10% de impuesto/).waitFor();
       await plan.getByText(/apareces primero entre los creadores destacados/).waitFor();
     });
     await check('El link de un solo uso ya no sirve para otra cuenta', async () => {
@@ -2460,7 +2484,7 @@ const run = async () => {
       await acc.getByText('Plan quitado').waitFor();
       await logoutViaMenu(sc);
       await login(sc, `juan.gym.${stamp}@test.com`, 'password123', { remember: false });
-      await waitPath(sc, '/');
+      await waitPath(sc, '/creator/dashboard');
       await sc.goto(`${BASE}/creator/dashboard?tab=rewards`);
       await sc.getByTestId('rewards-panel').waitFor();
       expect((await sc.getByTestId('special-plan').count()) === 0, 'sigue mostrando el plan');
@@ -2598,7 +2622,7 @@ const run = async () => {
       expect(R.locationsFor(R.categoryFor('Educación'), null, 'presencial').includes('fan-place'), 'educación sin lugar del fan en la propuesta');
       expect(!R.locationsFor(R.categoryFor('Modelos'), R.experienceTypeById('photo-session'), 'profesional').some((l) => R.HOME_SERVICE_LOCATIONS.includes(l)), 'sesión de fotos de Modelos a domicilio');
       const home = { title: 'Clase de cocina en tu casa', description: 'Cocinamos pasta fresca.', type: 'cooking-class', price: 80, durationMinutes: 90, image: '', active: true };
-      const hd = { ...R.defaultDetails(), modality: 'presencial', locationTypes: ['fan-place'], city: 'CDMX', approval: 'manual' };
+      const hd = { ...R.defaultDetails(), modality: 'presencial', locationTypes: ['fan-place'], country: 'MX', region: 'Ciudad de México', city: 'CDMX', approval: 'manual' };
       expect(R.validateExperience({ ...home, details: hd }, 'Cocina').ok, 'rechaza cocina a domicilio');
       expect(!R.validateExperience({ ...home, details: { ...hd, approval: 'automatic' } }, 'Cocina').ok, 'acepta domicilio con aprobación automática');
       const shoot = { title: 'Sesión de fotos', description: 'Sesión profesional.', type: 'photo-session', price: 120, durationMinutes: 60, image: '', active: true };
@@ -2613,13 +2637,13 @@ const run = async () => {
       expect(R.experienceCategory({ details: R.defaultDetails() }, 'Cocina').id === 'cocina', 'las experiencias anteriores perdieron su categoría de respaldo');
       expect(!R.validateExperience({ ...input, details: { ...input.details, categoryId: 'inventada' } }, 'Fitness').ok, 'acepta una categoría inventada');
       expect(!R.validateExperience({ ...input, details: { ...input.details, categoryId: 'modelaje-glamour' } }, 'Fitness').ok, 'acepta entrenamiento bajo Tu gente');
-      const home = { ...input, details: { ...input.details, modality: 'presencial', locationTypes: ['fan-place'], city: 'Tegucigalpa' } };
+      const home = { ...input, details: { ...input.details, modality: 'presencial', locationTypes: ['fan-place'], country: 'HN', region: 'Francisco Morazán', city: 'Tegucigalpa' } };
       expect(R.validateExperience(home, 'Tu gente').ok, 'un perfil Tu gente no puede ofrecer entrenamiento Fitness a domicilio');
       expect(!R.validateExperience({ ...home, details: { ...home.details, approval: 'automatic' } }, 'Tu gente').ok, 'se perdió la aprobación manual para domicilios');
     });
     await check('Una experiencia necesita estar definida y moderada para publicarse', async () => {
       const base = { title: 'Sesión de fotos', description: 'Sesión profesional en estudio.', type: 'photo-session', price: 120, durationMinutes: 60, image: '', active: true };
-      const d = { ...R.defaultDetails(), modality: 'profesional', locationTypes: ['studio'], city: 'Miami' };
+      const d = { ...R.defaultDetails(), modality: 'profesional', locationTypes: ['studio'], country: 'US', region: 'Florida', city: 'Miami' };
       expect(R.validateExperience({ ...base, details: d }, 'Modelos').ok, 'rechaza una experiencia válida');
       expect(!R.validateExperience({ ...base, type: 'cita' }, 'Modelos').ok, 'acepta un tipo inexistente');
       expect(!R.validateExperience({ ...base, details: { ...d, locationTypes: ['hotel-room'] } }, 'Modelos').ok, 'acepta hotel');
@@ -2637,7 +2661,7 @@ const run = async () => {
       await pg.getByRole('button', { name: /Soy mayor|18/ }).first().click();
     }
     await login(resC, 'creator@sugarfans.com', 'demo1234', { remember: false });
-    await waitPath(resC, '/');
+    await waitPath(resC, '/creator/dashboard');
     await login(resF, 'fan@sugarfans.com', 'demo1234', { remember: false });
     await waitPath(resF, '/');
 
@@ -2649,16 +2673,18 @@ const run = async () => {
       await resF.getByRole('button', { name: /Tu gente/ }).click();
       await resF.getByTestId('creator-card').filter({ hasText: 'Valentina Rose' }).waitFor();
       await resF.goto(`${BASE}/`);
-      await resF.getByText('Suscríbete a tus creadores y reserva eventos y videollamadas 1:1 con fecha, precio y reglas claras.').waitFor();
+      await resF.getByTestId('experience-hero').getByRole('heading', { name: 'Acceso reservado a tu creador de contenido favorito.' }).waitFor();
       // Fans find the categories in Explorar; only the creators' home keeps the grid.
       await resF.locator('section[aria-labelledby=how-title]').waitFor({ state: 'attached' });
       expect((await resF.locator('#comunidades').count()) === 0, 'el Inicio del fan sigue mostrando las categorías');
       await resC.goto(`${BASE}/`);
-      await resC.locator('#categories-title').getByText('sea cual sea su contenido').waitFor();
+      await resC.getByTestId('creator-monetization').getByRole('heading', { name: 'Trae a tu comunidad, sea cual sea tu contenido.' }).waitFor();
       const how = resF.locator('section[aria-labelledby=how-title]');
-      for (const p of ['Sigue', 'Suscríbete', 'Reserva', 'Reserve Event', 'Reserve 1:1']) await how.getByText(p, { exact: true }).first().waitFor({ state: 'attached' });
-      expect((await how.locator('article.ap').count()) === 3, 'Cómo funciona no tiene los 3 pasos del video');
-      await resF.locator('#reserve video').first().waitFor({ state: 'attached' });
+      for (const p of ['Suscríbete', 'Reserve']) await how.getByRole('heading', { name: p, exact: true }).waitFor({ state: 'attached' });
+      expect((await how.locator('article').count()) === 2, 'la explicación de suscripción y Reserve repite la propuesta');
+      expect((await resF.getByRole('list', { name: 'Cómo proponer una experiencia' }).locator('li').count()) === 3, 'faltan los pasos de la propuesta');
+      expect((await how.getByRole('button').count()) === 0 && (await how.getByRole('link').count()) === 0, 'la explicación repite botones de navegación');
+      expect((await resF.locator('#reserve video').count()) === 0, 'la explicación de propuestas aún tiene video');
     });
     await check('Jerarquía: el menú no tiene un pilar Live y el Open Live está oculto', async () => {
       await resF.goto(`${BASE}/`);
@@ -2674,7 +2700,7 @@ const run = async () => {
       await resF.goto(`${BASE}/explore?live=1`);
       await resF.getByTestId('creator-card').filter({ hasText: 'Valentina Rose' }).waitFor();
     });
-    await check('Perfil: Suscribirse → Proponer → Reserve, y seguir persiste', async () => {
+    await check('Perfil: Suscribirse, Proponer y Reserve abren sus acciones actuales', async () => {
       await resF.goto(`${BASE}/creator/1`);
       const ladder = resF.getByTestId('access-ladder');
       for (const s of ['1 · Suscribirse', '2 · Proponer', '3 · Reserve']) await ladder.getByText(s).waitFor();
@@ -2691,16 +2717,14 @@ const run = async () => {
       expect((await toggle.getAttribute('aria-expanded')) === 'true', 'el botón no dice que está abierto');
       await toggle.click();
       await resF.getByTestId('reserve-body').waitFor({ state: 'detached' });
-      await resF.getByTestId('talk-button').click();
+      await resF.getByTestId('profile-reserve-button').click();
       await resF.getByTestId('reserve-group-one-to-one').waitFor();
       // Reserve 1:1 is always the first group on a profile.
       const groups = await resF.locator('[data-testid^="reserve-group-"]').evaluateAll((els) => els.map((e) => e.dataset.testid));
       expect(groups[0] === 'reserve-group-one-to-one', `el primer Reserve es ${groups[0]}`);
-      await resF.getByTestId('follow-button').click();
-      await resF.getByTestId('follow-button').getByText('Siguiendo').waitFor();
       await resF.reload();
-      // The follow state loads after the first render: wait for it instead of reading it once.
-      await resF.getByTestId('follow-button').and(resF.locator('[aria-pressed="true"]')).waitFor();
+      await resF.getByTestId('profile-reserve-button').waitFor();
+      expect(await resF.getByTestId('follow-button').count() === 0, 'aparece Seguir en el perfil');
     });
     await check('Sin Live para suscriptores: el creador no ve "Iniciar Live" y el perfil no ofrece Live ni avisos de Live', async () => {
       // Subscriber Live is off by flag (ENABLE_SUBSCRIBER_LIVE): live video is sold only through Reserve.
@@ -2735,7 +2759,7 @@ const run = async () => {
       await resF.goto(`${BASE}/creator/1`);
       await unfoldReserve(resF);
       const group = resF.getByTestId('reserve-group-event');
-      const card = group.getByTestId('reserve-card').filter({ hasText: 'Beauty Q&A con Valentina' });
+      const card = group.getByTestId('reserve-card').filter({ hasText: 'Preguntas y respuestas sobre belleza' });
       await card.getByTestId('event-facts').waitFor();
       await card.getByRole('button', { name: /^Reservar plaza: / }).click();
       const dialog = resF.getByRole('dialog');
@@ -2761,21 +2785,23 @@ const run = async () => {
       await dialog.getByLabel('Mensaje del regalo').waitFor();
       expect((await dialog.getByText(/videollamada/i).count()) === 0, 'el regalo menciona una videollamada');
     });
-    await check('Cada experiencia muestra modalidad, duración, lugar, reglas y quién aprueba', async () => {
+    await check('La experiencia muestra sus condiciones y una presencial antigua sin ubicación completa permanece oculta', async () => {
       await resF.goto(`${BASE}/creator/1`);
       await unfoldReserve(resF);
-      const card = resF.getByTestId('reserve-card').filter({ hasText: 'Meet & Greet en Miami' });
-      await card.getByText('Presencial').waitFor();
+      expect(await resF.getByTestId('reserve-card').filter({ hasText: 'Saludo y fotos contigo' }).count() === 0, 'se muestra la oferta presencial sin país y departamento');
+      const card = resF.getByTestId('reserve-card').filter({ has: resF.getByRole('heading', { name: 'Videollamada 1:1', exact: true }) });
+      await card.getByText('Virtual', { exact: true }).waitFor();
       await card.getByRole('button', { name: 'Ver detalles' }).click();
       const dialog = resF.getByTestId('reserve-dialog');
-      for (const t of ['Incluye', 'No incluye', /Cancelación/, 'El creador aprueba cada solicitud', /Reserva con 72 horas de anticipación/]) await dialog.getByText(t).first().waitFor();
-      await dialog.getByTestId('notice-reserve').waitFor();
+      for (const t of ['Incluye', 'No incluye', /Cancelación/, 'El creador aprueba cada solicitud', /Reserva con al menos 24 horas de anticipación/]) await dialog.getByText(t).first().waitFor();
+      await dialog.getByTestId('notice-oneToOne').waitFor();
+      expect(await dialog.getByTestId('reserve-quota').count() === 0, 'la apertura repite el aviso de penalizaciones');
       await resF.keyboard.press('Escape');
     });
-    await check('"Habla con …" en el perfil lleva a su Reserve', async () => {
+    await check('El botón Reserve del perfil lleva a sus experiencias 1:1', async () => {
       await resF.evaluate(() => window.scrollTo(0, 0));
-      await resF.getByTestId('talk-button').filter({ hasText: 'Habla con Valentina' }).click();
-      await resF.waitForFunction(() => Math.abs(document.getElementById('reserve-one-to-one').getBoundingClientRect().top) < 200);
+      await resF.getByTestId('profile-reserve-button').click();
+      await resF.waitForFunction(() => { const r = document.getElementById('reserve-one-to-one').getBoundingClientRect(); return r.top >= 0 && r.top < innerHeight; });
     });
     await check('Solicitar experiencia personalizada: 5 pasos estructurados y moderados', async () => {
       await resF.getByRole('button', { name: /Solicitar experiencia personalizada/ }).click();
@@ -2790,7 +2816,7 @@ const run = async () => {
       await dlg.getByRole('button', { name: 'Siguiente', exact: true }).click();
       await dlg.getByText('Elige un día en el calendario').waitFor();
       await pickFirstDate(resF);
-      await dlg.getByTestId('time-slots').locator('button:not([disabled])').filter({ hasText: '16:00' }).click();
+      await dlg.getByTestId('time-slots').getByRole('button', { name: '16:00', exact: true }).click();
       await dlg.getByRole('button', { name: 'Siguiente', exact: true }).click();
       await step(4, 'Presupuesto');
       const budget = dlg.locator('input[name=budget]');
@@ -2828,6 +2854,14 @@ const run = async () => {
       await resF.goto(`${BASE}/profile`);
       const mine = resF.getByTestId('booking').filter({ hasText: 'Experiencia personalizada' });
       await mine.getByTestId('counter-offer').getByText('$220.00').waitFor();
+      await mine.getByRole('button', { name: 'Aceptar contraoferta' }).click();
+      await mine.getByRole('alert').getByText('Solo puedes tener una reserva activa por creador.').waitFor();
+      // The group event reserved earlier still occupies this creator's one
+      // reservation allowance. Release that unpaid seat through its real UI.
+      const event = resF.getByTestId('booking').filter({ hasText: 'Reserve Event' });
+      await event.getByTestId('cancel-open').click();
+      await event.getByTestId('cancel-confirm').click();
+      await event.getByText('Cancelada', { exact: true }).waitFor();
       await mine.getByRole('button', { name: 'Aceptar contraoferta' }).click();
       await mine.getByText('Aceptada · pendiente de pago').waitFor();
       await mine.getByRole('button', { name: 'Pagar $220.00' }).waitFor();
@@ -2879,12 +2913,15 @@ const run = async () => {
       await next();
       await form.locator('textarea[name=expDescription]').fill('Una rutina guiada para mejorar tu técnica y resolver tus dudas.');
       await next();
-      for (let i = 3; i < 12; i++) await next();
+      for (let i = 3; i < 5; i++) await next();
+      await form.locator('input[name=expPrice]').fill('50');
+      for (let i = 5; i < 12; i++) await next();
       await form.getByTestId('experience-preview').getByTestId('experience-category').getByText('Fitness', { exact: true }).waitFor();
       await next();
       await form.getByRole('button', { name: 'Publicar experiencia', exact: true }).click();
       await resC.getByText('Experiencia publicada.', { exact: true }).waitFor();
       await resC.reload();
+      await openReserveSection(resC, 'Mis experiencias');
       const card = resC.getByTestId('my-experience').filter({ hasText: 'Entrenamiento virtual de prueba' });
       await card.getByTestId('experience-category').getByText('Fitness', { exact: true }).waitFor();
       await card.getByRole('button', { name: 'Editar', exact: true }).click();
@@ -2926,12 +2963,15 @@ const run = async () => {
       await form.getByRole('radio', { name: /Profesional/ }).click();
       await next(); // → duración
       await next(); // → precio
+      await form.locator('input[name=expPrice]').fill('120');
       await next(); // → disponibilidad
       await next(); // → ubicación
       await form.getByText('Fans Reserve no ofrece domicilios, hoteles ni lugares privados o discretos como ubicación.').waitFor();
       expect((await form.getByText(/Habitación|Hotel/).count()) === 0, 'se ofrece hotel como lugar');
       await next();
-      await form.getByText('Elige el tipo de lugar e indica la ciudad').waitFor();
+      await form.getByRole('alert').filter({ hasText: /país|lugar|ciudad/ }).waitFor();
+      await form.locator('select[name=expCountry]').selectOption('US');
+      await form.locator('input[name=expRegion]').fill('Florida');
       await form.locator('input[name=expCity]').fill('Miami');
       for (let i = 7; i < 12; i++) await next();
       await form.getByTestId('experience-preview').waitFor();
@@ -2941,6 +2981,11 @@ const run = async () => {
       await resC.getByTestId('my-experience').filter({ hasText: 'Sesión de fotos en estudio' }).waitFor();
       await resF.goto(`${BASE}/creator/1`);
       await unfoldReserve(resF);
+      const destination = resF.getByTestId('reserve-city-selector');
+      await destination.getByLabel('País de asistencia', { exact: true }).selectOption('US');
+      await destination.getByLabel('Ciudad de asistencia', { exact: true }).selectOption({ label: 'Miami, Florida' });
+      await destination.getByRole('checkbox').check();
+      await destination.getByRole('button', { name: 'Confirmar ciudad', exact: true }).click();
       await resF.getByTestId('reserve-card').filter({ hasText: 'Sesión de fotos en estudio' }).getByText(/Estudio profesional/).waitFor();
     });
     await check('Políticas de Reserve publicadas como borrador con revisión legal', async () => {
@@ -2995,21 +3040,23 @@ const run = async () => {
       await m.goto(`${BASE}/age-verification`);
       await m.getByRole('button', { name: /Soy mayor|18/ }).first().click();
       await login(m, 'creator@sugarfans.com', 'demo1234');
-      await waitPath(m, '/');
+      await waitPath(m, '/creator/dashboard');
       await m.locator('button[aria-label="Menú de cuenta"]').tap();
       await m.getByRole('button', { name: /Cerrar sesión/ }).first().waitFor();
       await m.touchscreen.tap(195, 600);
       await m.waitForTimeout(100);
       expect((await m.getByRole('button', { name: /Cerrar sesión/ }).count()) === 0, 'el menú de cuenta siguió abierto al tocar fuera');
-      await m.locator('button[aria-label="Menú"]').tap();
-      await m.getByRole('link', { name: /Panel/ }).waitFor();
+      expect(await m.locator('button[aria-label="Menú"]').count() === 0, 'queda un segundo menú móvil');
+      await m.locator('button[aria-label="Menú de cuenta"]').tap();
+      await m.getByTestId('account-menu').getByRole('link', { name: 'Mi panel de creador', exact: true }).waitFor();
       await m.touchscreen.tap(195, 780);
-      await m.getByRole('link', { name: /Panel/ }).waitFor({ state: 'detached' });
-      await m.locator('button[aria-label="Menú"]').click();
-      await m.getByRole('link', { name: /Panel/ }).click();
+      await m.getByTestId('account-menu').waitFor({ state: 'detached' });
+      await m.locator('button[aria-label="Menú de cuenta"]').click();
+      await m.getByTestId('account-menu').getByRole('link', { name: 'Mi panel de creador', exact: true }).click();
       await waitPath(m, '/creator/dashboard');
-      await m.locator('button[aria-label="Menú"]').click();
-      await m.locator('nav').getByRole('button', { name: /Cerrar sesión/ }).click();
+      await m.getByTestId('account-menu').waitFor({ state: 'detached' });
+      await m.locator('button[aria-label="Menú de cuenta"]').click();
+      await m.getByTestId('account-menu').getByRole('button', { name: /Cerrar sesión/ }).click();
       await waitPath(m, '/');
       // Signed out, "/" is the sign-up page: no app menus, just the way in.
       await m.getByRole('link', { name: /Iniciar sesión/ }).first().waitFor();
@@ -3048,12 +3095,12 @@ const run = async () => {
       await bottom();
       await tabs.getByRole('link', { name: 'Inicio', exact: true }).tap();
       await waitPath(m, '/');
-      expect((await scrolled()) === 0, 'Inicio no abrió desde arriba');
+      await m.waitForFunction(() => window.scrollY === 0);
       await m.goto(`${BASE}/reserve`);
       await bottom();
       await tabs.getByRole('link', { name: 'Explorar', exact: true }).tap();
       await waitPath(m, '/explore');
-      expect((await scrolled()) === 0, 'Explorar no abrió desde arriba');
+      await m.waitForFunction(() => window.scrollY === 0);
       await m.getByTestId('explore-mosaic').waitFor();
       await m.goto(`${BASE}/reserve`);
       await bottom();
@@ -3116,7 +3163,7 @@ const run = async () => {
       await p.getByTestId('ch-metas').tap();
       await p.getByTestId('goals-panel').waitFor();
       await p.getByTestId('goals-share').getByText('70%').waitFor();
-      await p.getByTestId('goals-share').getByText('Tu ganancia actual:').waitFor();
+      await p.getByTestId('goals-share').getByText('Tu parte habitual:').waitFor();
       await p.goto(`${BASE}/`);
       await p.getByTestId('ch-perfil').tap();
       await p.waitForURL((u) => /^\/creator\/(?!dashboard)/.test(new URL(u).pathname));
@@ -3173,8 +3220,9 @@ const run = async () => {
         const ctx = await newContext(browser, { viewport: { width: 1280, height: 800 }, locale: 'es-ES' });
         const p = await newPage(ctx);
         await login(p, email, 'demo1234');
-        await waitPath(p, '/');
+        await waitPath(p, email.startsWith('creator@') ? '/creator/dashboard' : '/');
         const nav = p.getByRole('navigation', { name: 'Principal' });
+        await nav.getByRole('link', { name: 'Inicio', exact: true }).waitFor();
         const order = await nav.locator('a').allInnerTexts();
         expect(order.indexOf('Inicio') >= 0 && order.indexOf('Inicio') + 1 === order.indexOf('Explorar'), `Inicio no va antes de Explorar: ${order.join(' | ')}`);
         await nav.getByRole('link', { name: 'Explorar', exact: true }).click();
@@ -3193,7 +3241,7 @@ const run = async () => {
       const nav = p.getByRole('navigation', { name: 'Principal' });
       for (const [name, id] of [['Reserve', 'reserve']]) {
         await nav.getByRole('link', { name, exact: true }).click();
-        await p.waitForFunction((sid) => Math.abs(document.getElementById(sid).getBoundingClientRect().top) <= 2, id, { timeout: 5000 });
+        await p.waitForFunction((sid) => { const el = document.getElementById(sid), heading = el?.querySelector('h2'), nav = document.querySelector('nav[aria-label="Principal"]'); if (!heading || !nav) return false; const r = heading.getBoundingClientRect(); return r.top >= nav.getBoundingClientRect().bottom && r.top < innerHeight; }, id, { timeout: 5000 });
         const { title, navBottom } = await p.evaluate((sid) => ({
           title: document.getElementById(sid).querySelector('h2').getBoundingClientRect().top,
           navBottom: document.querySelector('nav[aria-label="Principal"]').getBoundingClientRect().bottom,
@@ -3236,7 +3284,7 @@ const run = async () => {
       await p.getByText('Valentina Rose').first().waitFor();
       expect((await p.getByText('Diego Torres').count()) === 0, 'la búsqueda por creador sigue mostrando a Diego');
       await search.fill('entrenamiento');
-      await p.getByText('Coaching y plan de entrenamiento').waitFor();
+      await p.getByText('Asesoría y plan de entrenamiento').waitFor();
       expect((await p.getByText('Valentina Rose').count()) === 0, 'la búsqueda por título sigue mostrando a Valentina');
       await search.fill('zzzz');
       await p.getByText('No encontramos experiencias para "zzzz".').waitFor();

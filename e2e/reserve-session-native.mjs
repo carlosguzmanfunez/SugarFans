@@ -87,9 +87,39 @@ try{
   await wait(()=>facts.filter(e=>e.p_kind==='participant_joined').length>=2);
   assert.ok(facts.some(e=>e.p_user_id===fan&&e.p_start_at===start.toISOString()));assert.ok(facts.some(e=>e.p_user_id===creator&&e.p_start_at===start.toISOString()));
  });
+ await check('Una desconexión forzada deja volver a la misma reserva y registra el problema',async()=>{
+  await rooms.removeParticipant(`booking-${id}`,fan);
+  await f.getByRole('button',{name:'Reconectar',exact:true}).waitFor();
+  await wait(()=>facts.some(e=>e.p_kind==='participant_left'&&e.p_user_id===fan));
+  const evidence=await f.evaluate(()=>JSON.parse(localStorage.getItem('fansreserve_session_evidence_demo')));
+  assert.ok(evidence[id].events.some(e=>e.role==='fan'&&e.kind==='connection_problem'&&e.source==='browser'));
+  assert.equal((await rooms.listParticipants(`booking-${id}`)).length,1);
+  await f.screenshot({path:join(shots,'conexion-interrumpida-movil.png'),fullPage:true});
+ });
+ await check('Si falla el permiso de acceso al reconectar, se puede reintentar sin perder la pantalla',async()=>{
+  await f.route('**/api/live-token',route=>route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Conexión de prueba no disponible'})}),{times:1});
+  await f.getByRole('button',{name:'Reconectar',exact:true}).click();
+  await f.getByRole('button',{name:'Reconectar',exact:true}).waitFor();
+  assert.equal((await rooms.listParticipants(`booking-${id}`)).length,1);
+  assert.ok(await f.getByTestId('live-room').isVisible());
+ });
+ await check('Reconectar recupera imagen y sonido publicados sin duplicar participantes ni reemplazar la reserva',async()=>{
+  await f.getByRole('button',{name:'Reconectar',exact:true}).click();
+  for(const p of [f,c]){
+   await p.getByTestId('live-status').getByText('Conectado',{exact:true}).waitFor();
+   await wait(()=>p.getByTestId('remote-video').evaluate(v=>v.videoWidth>0));
+  }
+  await wait(()=>facts.filter(e=>e.p_kind==='participant_joined'&&e.p_user_id===fan).length===2);
+  const participants=await rooms.listParticipants(`booking-${id}`);
+  assert.equal(participants.length,2);assert.equal(participants.filter(p=>p.identity===fan).length,1);
+  assert.ok(participants.every(p=>p.tracks.some(t=>t.type===0)&&p.tracks.some(t=>t.type===1)));
+  assert.ok(facts.every(e=>e.p_room===`booking-${id}`));
+  assert.ok(facts.filter(e=>e.p_kind==='participant_joined'&&e.p_user_id===fan).map(e=>e.p_session).every((sid,i,all)=>all.indexOf(sid)===i));
+  await f.screenshot({path:join(shots,'llamada-recuperada-movil.png'),fullPage:true});
+ });
  await check('Las salidas también producen evidencia firmada; no se graba la conversación',async()=>{
   await f.getByRole('button',{name:'Salir de la llamada',exact:true}).click();await c.getByRole('button',{name:'Salir de la llamada',exact:true}).click();
-  await wait(()=>facts.filter(e=>e.p_kind==='participant_left').length>=2);assert.ok(facts.every(e=>!JSON.stringify(e).includes('egress')));
+  await wait(()=>facts.filter(e=>e.p_kind==='participant_left'&&e.p_user_id===fan).length===2&&facts.some(e=>e.p_kind==='participant_left'&&e.p_user_id===creator));assert.ok(facts.every(e=>!JSON.stringify(e).includes('egress')));
  });
  await check('El rechazo de permisos muestra recuperación y no marca asistencia',async()=>{
   await f.goto(base+'/live/'+id);await f.evaluate(()=>{navigator.mediaDevices.getUserMedia=async()=>{throw new DOMException('Denied','NotAllowedError');};});

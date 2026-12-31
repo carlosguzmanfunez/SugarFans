@@ -28,6 +28,13 @@ try{
   assert.equal(core.attendanceState(complete,start+1000000).id,'recorded');
   const text=core.attendanceText(row);assert.ok(text.includes('15 min 0 s'));assert.ok(text.includes('no decide responsabilidad'));assert.ok(text.includes('Prueba <texto> literal'));assert.ok(text.includes('Creador'));assert.ok(text.includes('Salida'));
  });
+ await check('Una conexión interrumpida queda visible para revisar sin atribuir responsabilidad',()=>{
+  const interrupted={...complete,events:[...complete.events,{id:'connection-1',role:'fan',kind:'connection_problem',source:'browser',at:at(300)}]};
+  assert.equal(core.attendanceState(interrupted,start+1000000).label,'Revisar conexión');
+  const text=core.attendanceText({booking_id:receipt.booking_id,title:'QA reconexión',creator_name:'Creador QA',fan_name:'Fan QA',receipt:interrupted,checked_at:at(1000)});
+  assert.ok(text.includes('15 min 0 s'));assert.ok(text.includes('Fan · Notificó un problema de conexión'));
+  assert.ok(text.includes('no prueban duración'));assert.ok(text.includes('no decide responsabilidad'));
+ });
  await check('Filtros de fechas invertidas, intervalos excesivos y búsquedas largas son rechazados',()=>{
   assert.ok(core.attendanceFilterError({...filters,from:'2026-12-01'}));assert.ok(core.attendanceFilterError({...filters,from:'2020-01-01'}));assert.ok(core.attendanceFilterError({...filters,search:'a'.repeat(121)}));assert.equal(core.attendanceFilterError(filters),'');
  });

@@ -101,6 +101,7 @@ try {
     }
   });
   await check('server category/type catalogue matches the app for all categories', async () => {
+    await db.exec(definition('20261114072538_reserve_music_performance.sql', 'reserve_experience_category_types'));
     const output = join(mkdtempSync(join(tmpdir(), 'experience-category-')), 'rules.mjs');
     await build({ stdin: { contents: "export { CREATOR_CATEGORIES } from './src/config/reserve';", resolveDir: process.cwd(), loader: 'ts' }, bundle: true, platform: 'node', format: 'esm', outfile: output, logLevel: 'silent' });
     const { CREATOR_CATEGORIES } = await import(pathToFileURL(output).href);

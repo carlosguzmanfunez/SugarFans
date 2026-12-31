@@ -16,6 +16,10 @@ import { pathToFileURL } from 'node:url';
 const dir = mkdtempSync(join(tmpdir(), 'push-api-'));
 await build({ entryPoints: ['api/push.ts'], outfile: join(process.cwd(), 'e2e', '.push-api.mjs'), bundle: true, packages: 'external', platform: 'node', format: 'esm', logLevel: 'silent' });
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'sb_secret_test';
+process.env.SUPABASE_URL = 'https://push-test.invalid';
+process.env.SUPABASE_ANON_KEY = 'public_test';
+delete process.env.VAPID_PUBLIC_KEY;
+delete process.env.VAPID_PRIVATE_KEY;
 process.env.NODE_TLS_REJECT_UNAUTHORIZED = '0'; // the fake push service's own certificate
 const api = await import(pathToFileURL(join(process.cwd(), 'e2e', '.push-api.mjs')).href);
 
@@ -55,7 +59,8 @@ const res = (status, body) => (status === 204 ? new Response(null, { status }) :
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (url, init = {}) => {
   const u = new URL(String(url));
-  if (!u.hostname.endsWith('supabase.co')) return realFetch(url, init);
+  if (u.origin === base) return realFetch(url, init);
+  if (u.origin !== 'https://push-test.invalid') throw new Error('Prueba aislada: conexión externa no permitida');
   const h = init.headers ?? {};
   if (u.pathname === '/auth/v1/user') return h.authorization === 'Bearer creator-token' ? res(200, { id: 'creator-1' }) : res(401, {});
   if (h.apikey !== 'sb_secret_test') return res(401, { message: 'sin service role' });

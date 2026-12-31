@@ -36,7 +36,7 @@ interface AuthContextType {
   // Stops renewing; access lasts until the end of the paid month (`until`).
   cancelSubscription: (creatorId: string) => Promise<AuthResult & { until?: string }>;
   subscriptionOf: (creatorId: string) => Subscription | undefined;
-  addPost: (content: string, isLocked: boolean, media?: MediaUpload, asProfileId?: string) => Promise<AuthResult>;
+  addPost: (content: string, isLocked: boolean, media?: MediaUpload, asProfileId?: string, submissionId?: string) => Promise<AuthResult>;
   deletePost: (id: string) => Promise<AuthResult>;
   listAccounts: () => Promise<User[]>;
   refreshUser: () => Promise<void>;
@@ -163,8 +163,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const subscriptionOf = (creatorId: string) => user?.subscriptions.find((s) => s.creatorId === creatorId);
 
-  const addPost = (content: string, isLocked: boolean, media?: MediaUpload, asProfileId?: string) =>
-    user ? run(() => backend.addPost(user, content, isLocked, media, asProfileId)) : Promise.resolve(notSignedIn);
+  const addPost = (content: string, isLocked: boolean, media?: MediaUpload, asProfileId?: string, submissionId?: string) =>
+    user ? run(() => backend.addPost(user, content, isLocked, media, asProfileId, submissionId)) : Promise.resolve(notSignedIn);
 
   const deletePost = (id: string) => (user ? run(() => backend.deletePost(user, id)) : Promise.resolve(notSignedIn));
 

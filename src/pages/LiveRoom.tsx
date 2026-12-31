@@ -45,6 +45,7 @@ const LiveRoom: React.FC = () => {
   const [problem, setProblem] = useState('');
   const [status, setStatus] = useState('');
   const [connected, setConnected] = useState(false);
+  const reconnectingRef = useRef(false);
   const [micOn, setMicOn] = useState(true);
   const [camOn, setCamOn] = useState(true);
   const [hasMedia, setHasMedia] = useState(false);
@@ -213,6 +214,7 @@ const LiveRoom: React.FC = () => {
         setStatus(`${otherName} salió de la sala. Puedes esperar a que vuelva.`);
       })
       .on(RoomEvent.Reconnecting, () => {
+        if (roomRef.current !== room) return;
         sessionEvent(booking,'connection_problem',{participantRole:isCreator?'creator':'fan'}).catch(()=>undefined);
         setConnected(false);
         setStatus('Conexión inestable… reconectando.');
@@ -223,6 +225,7 @@ const LiveRoom: React.FC = () => {
       })
       .on(RoomEvent.Disconnected, () => {
         if (roomRef.current !== room) return; // we left on purpose
+        sessionEvent(booking,'connection_problem',{participantRole:isCreator?'creator':'fan'}).catch(()=>undefined);
         roomRef.current = null;
         setConnected(false);
         setStatus('Se perdió la conexión. Pulsa “Reconectar”.');
@@ -302,9 +305,18 @@ const LiveRoom: React.FC = () => {
   }, [phase, hasMedia, camOn]);
 
   const reconnect = async () => {
+    if (reconnectingRef.current) return;
+    reconnectingRef.current = true;
     setStatus('Reconectando…');
-    const error = await connect();
-    if (error) setStatus(`${error} Pulsa “Reconectar”.`);
+    try {
+      const error = await connect();
+      if (error) setStatus(`${error} Pulsa “Reconectar”.`);
+    } catch {
+      leave();
+      setStatus('No pudimos reconectar. Comprueba tu conexión y pulsa “Reconectar”.');
+    } finally {
+      reconnectingRef.current = false;
+    }
   };
 
   const toggleTrack = async (kind: 'audio' | 'video') => {

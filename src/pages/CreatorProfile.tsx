@@ -621,7 +621,7 @@ const CreatorProfile: React.FC<{ profileId?: string }> = ({ profileId }) => {
           <dl className="mt-6 flex gap-6 text-sm" data-testid="creator-content-stats">
             <div className="flex flex-col text-center">
               <dt className="order-last text-gray-500">Publicaciones</dt>
-              <dd className="font-bold text-gray-900">{catalogCreator ? creator.postsCount + feed.own.length : feed.own.length}</dd>
+              <dd className="font-bold text-gray-900">{accountCreator ? creatorPosts.length : creator.postsCount + feed.own.length}</dd>
             </div>
             <div className="flex flex-col text-center">
               <dt className="order-last text-gray-500">Videos</dt>

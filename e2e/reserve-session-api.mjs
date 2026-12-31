@@ -133,6 +133,17 @@ try{
  await check('Declaraciones del navegador no cuentan como presencia comprobada',()=>{
   const r=core.summarizeSession({...receipt,events:[e('fan','participant_joined',0,'x','browser'),e('fan','participant_left',1800,'x','browser')]});assert.equal(r.verified,false);assert.equal(r.sharedSeconds,0);
  });
+ await check('Una reconexión conserva los dos tramos confirmados sin sumar el intervalo perdido',()=>{
+  const r=core.summarizeSession({...receipt,events:[e('creator','participant_joined',0),e('creator','participant_left',1800),e('fan','participant_joined',0,'a'),e('fan','participant_left',600,'a'),e('fan','participant_joined',660,'b'),e('fan','participant_left',1800,'b')]});
+  assert.equal(r.sharedSeconds,1740);assert.equal(r.incomplete,false);assert.equal(r.requiresReview,true);
+ });
+ await check('Un aviso de conexión exige revisión sin descontar minutos ni atribuir culpas',()=>{
+  const events=['creator','fan'].flatMap(role=>[e(role,'participant_joined',0),e(role,'participant_left',1800)]);
+  const r=core.summarizeSession({...receipt,events:[...events,e('fan','connection_problem',600,'fan','browser')]});
+  assert.equal(r.sharedSeconds,1800);assert.equal(r.connectionWarnings,1);assert.equal(r.requiresReview,true);
+  const before=core.summarizeSession({...receipt,events:[...events,e('fan','connection_problem',-30,'fan','browser')]});
+  assert.equal(before.connectionWarnings,0);assert.equal(before.requiresReview,false);
+ });
  await check('Las reservas anteriores conservan su contrato y no reciben sanciones retroactivas',()=>{
   const r=core.summarizeSession({...receipt,policy_version:'legacy',events:[e('creator','participant_joined',61),e('fan','participant_joined',0)]});assert.equal(r.creatorWithinGrace,null);assert.equal(r.requiresReview,true);
  });

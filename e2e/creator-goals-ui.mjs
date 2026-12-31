@@ -151,7 +151,7 @@ try {
       });
       await page.goto(`${BASE}/creator/dashboard?tab=goals`);
       await page.locator('[data-testid=medal-fundador][data-earned=false]').getByText('Ya no eres Fundador').waitFor();
-      await page.getByTestId('goals-share').getByText('80%').waitFor();
+      await page.getByTestId('goals-share').getByText('70%').waitFor();
       await page.goto(`${BASE}/creator/1`);
       await page.getByTestId('creator-profile').or(page.locator('main')).first().waitFor();
       assert.equal(await page.getByTestId('badge-fundador').count(), 0);

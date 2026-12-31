@@ -75,9 +75,14 @@ export function summarizeSession(receipt: SessionReceipt) {
     if(b>a) shared.push([a,b]);
   }
   const sharedSeconds=Math.floor(merge(shared).reduce((sum,[a,b])=>sum+b-a,0)/1000);
+  // Browser reports cannot prove an outage's length or who caused it. Keep the
+  // verified connection total intact and ask for review of reports during service.
+  const connectionWarnings=receipt.events.filter(e=>e.source==='browser'&&e.kind==='connection_problem'
+    &&Date.parse(e.at)>=start&&Date.parse(e.at)<allowedEnd).length;
   return { sharedSeconds, creatorLateSeconds:creatorLate, fanLateSeconds:fanLate,
     creatorWithinGrace:currentPolicy?creatorLate!==null&&creatorLate<=CREATOR_GRACE_SECONDS:null,
-    incomplete, verified:receipt.events.some(e=>e.source==='livekit'),
+    incomplete, connectionWarnings, verified:receipt.events.some(e=>e.source==='livekit'),
     // These facts NEVER authorize a penalty, refund or transfer by themselves.
-    requiresReview:!currentPolicy||incomplete||creatorFirst===undefined||fanFirst===undefined||(creatorLate!==null&&creatorLate>CREATOR_GRACE_SECONDS) };
+    requiresReview:!currentPolicy||incomplete||connectionWarnings>0||sharedSeconds<(end-start)/1000
+      ||creatorFirst===undefined||fanFirst===undefined||(creatorLate!==null&&creatorLate>CREATOR_GRACE_SECONDS) };
 }

@@ -33,7 +33,7 @@ const errors = [];
 const external = [];
 const cases = [];
 const benchmark = [];
-let browser;
+let browser, activePage;
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://localhost');
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'");
@@ -75,6 +75,7 @@ try {
   for (const [device, viewport] of [['escritorio', { width: 1366, height: 900 }], ['movil', { width: 390, height: 844 }]]) {
     const context = await browser.newContext({ viewport, hasTouch: device === 'movil', locale: 'es-HN' });
     const page = await context.newPage();
+    activePage = page;
     page.on('pageerror', (error) => errors.push(error.message));
     page.on('request', (request) => { if (!request.url().startsWith(origin)) external.push(request.url()); });
     const load = async (scenario, baseline = false) => {
@@ -143,9 +144,10 @@ try {
     assert.equal(videosRequested().length, 0);
     await page.getByRole('button', { name: 'Abrir video-0', exact: true }).click();
     await page.getByRole('dialog').waitFor();
-    assert.equal(videosRequested().length, 0);
-    await page.getByRole('dialog').getByRole('button', { name: 'Reproducir video' }).click();
+    // Selecting the video is the explicit playback request, including in the gallery.
     await waitFor(() => videosRequested().length > 0, 'The gallery selection did not play.');
+    assert.ok(videosRequested().every(r=>r.path==='/media/video-0.webm'));
+    await page.waitForFunction(() => { const video = document.querySelector('[data-testid="media-viewer-video"]'); return video && video.readyState >= 2 && !video.paused; });
     cases.push({ device, check: 'Galería: no solicita los videos para crear miniaturas' });
 
     await load('viewer');
@@ -208,6 +210,12 @@ try {
   writeFileSync(join(out, 'RESULTADO.json'), JSON.stringify({ date: new Date().toISOString(), baseRef, cases, benchmark, errors, external, limits: ['Ensayo local: no demuestra una tarifa CDN ni el consumo real de Supabase.', 'Los permisos del servidor y los enlaces privados no se han cambiado.'] }, null, 2));
   console.log(`OK: ${cases.length} comprobaciones de descarga, reproducción, acceso y compatibilidad. Evidencia: ${out}`);
   console.log(JSON.stringify(benchmark));
+} catch (error) {
+  console.error(JSON.stringify({ errors, external }));
+  if (activePage && !activePage.isClosed()) {
+    await activePage.screenshot({ path: join(out, 'failure.png'), fullPage: false }).catch(() => {});
+  }
+  throw error;
 } finally {
   await browser?.close();
   await new Promise((r) => server.close(r));

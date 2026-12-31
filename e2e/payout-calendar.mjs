@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { PGlite } from '@electric-sql/pglite';
 import { build } from 'esbuild';
 const dir=mkdtempSync(join(tmpdir(),'fans-calendar-')), bundle=join(dir,'rules.mjs');
-await build({stdin:{contents:"export * from './src/lib/platformRules'; export * from './src/lib/payoutCalendar'; export * from './src/lib/adminLedger'; export { createLocalPlatform } from './src/lib/backend/localPlatform';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',outfile:bundle,logLevel:'silent'});
+await build({stdin:{contents:"export * from './src/lib/platformRules'; export * from './src/lib/payoutCalendar'; export * from './src/lib/adminLedger'; export { createLocalPlatform } from './src/lib/backend/localPlatform';",resolveDir:process.cwd()},bundle:true,platform:'node',format:'esm',define:{'import.meta.env':JSON.stringify({MODE:'offline'})},outfile:bundle,logLevel:'silent'});
 const r=await import(pathToFileURL(bundle)), db=new PGlite();
 let passed=0;
 const check=async(name,fn)=>{await fn(); passed++; console.log(`OK ${name}`);};

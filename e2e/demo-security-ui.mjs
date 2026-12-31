@@ -59,7 +59,7 @@ for(const [mode,width] of [['production',1440],['production',390],['offline',144
     });
    }
   }
-  else {await page.getByTestId('demo-admin').click();await page.waitForURL(/admin/);await page.getByText(/Resumen|Moderación/).first().waitFor();}
+  else {await page.getByTestId('demo-admin').click();await page.waitForURL(/admin/);await page.getByRole('heading',{name:'Panel de administración',exact:true}).waitFor();}
  });
  await context.close();
 }
