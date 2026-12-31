@@ -80,7 +80,7 @@ try {
     await page.setViewportSize({ width: 390, height: 844 });
 
     await form.getByRole('radio', { name: 'Arte & Creatividad', exact: true }).click();
-    expect(await options.locator('[data-type="event"]').isVisible(), 'se retiró Evento de Arte & Creatividad');
+    expect(await options.locator('[data-type="event"]').count() === 0, 'Evento sigue disponible en Arte & Creatividad');
     expect(await options.locator('[data-type="music-performance"]').count() === 0, 'la presentación musical aparece en Arte & Creatividad');
     await form.getByRole('radio', { name: 'Tu gente', exact: true }).click();
     expect(await options.locator('[aria-checked="true"]').getAttribute('data-type') === 'video-call', 'no se restablece la opción inicial');

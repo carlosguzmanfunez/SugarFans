@@ -37,6 +37,8 @@ La dirección principal de autenticación QA ya fue corregida por el propietario
 
 La revisión automática detectó que el ensayo mensual fijaba su reloj en octubre después de instalar las migraciones, dejando el límite histórico del calendario en el mes real de ejecución. Se alineó únicamente ese dato de la base local desechable con el reloj del ensayo. Las 18 comprobaciones mensuales volvieron a aprobar sin cambiar importes esperados, funciones financieras ni datos desplegados.
 
+El recorrido de creación de experiencias todavía exigía la opción Evento en Arte y Creatividad. Se corrigió esa expectativa para comprobar su ausencia, conforme a la eliminación solicitada; se conserva el resto del recorrido, incluidos precios, horarios, categorías y edición de experiencias anteriores.
+
 Los resultados detallados y los ensayos conectados de QA se conservan fuera del repositorio, en `outputs/fusion-correcciones-2026-12-29/` y los reportes de QA de diciembre. No se publican sesiones de acceso ni documentos personales.
 
 Los ensayos anteriores no sustituyen la prueba física de bloquear y desbloquear el celular. Esa comprobación se realizará únicamente en QA, con un borrador de prueba y sin iniciar compras o pagos.
