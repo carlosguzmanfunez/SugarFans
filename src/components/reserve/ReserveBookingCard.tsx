@@ -239,7 +239,13 @@ const ReserveBookingCard: React.FC<Props> = ({ booking: b, user, as, onChanged, 
       {b.status === 'accepted' && b.paymentDueAt && <p className="mt-3 text-sm text-ink/80" role="status" data-testid="payment-deadline">
         {b.paymentChecking ? 'Estamos comprobando el pago con PayPal. No repitas el cobro; el horario sigue protegido.' : overdue ? 'Terminó el plazo de pago. El horario se libera al comprobar que no hay un cobro pendiente.' : `Paga antes del ${new Date(b.paymentDueAt).toLocaleString('es')}, en tu hora local. Quedan ${Math.max(0, Math.ceil((new Date(b.paymentDueAt).getTime() - clock) / 60_000))} minutos.`}
       </p>}
-      {d.refundRequest && <p className="mt-3 rounded-xl border border-line p-3 text-sm" data-testid="refund-request-status">Devolución {d.refundRequest.state === 'completed' ? 'confirmada' : d.refundRequest.state === 'declined' ? 'revisada; consulta al equipo' : 'registrada y pendiente de confirmación'}. No se acreditaron Créditos por esta solicitud.</p>}
+      {d.refundRequest && <div className="mt-3 rounded-xl border border-line p-3 text-sm" data-testid="refund-request-status">
+        <p>Devolución {d.refundRequest.state === 'completed' ? d.refundRequest.feeBalancePending ? 'confirmada en parte; ajuste pendiente' : 'confirmada' : d.refundRequest.state === 'declined' ? 'revisada; consulta al equipo' : 'registrada y pendiente de confirmación'}. No se acreditaron Créditos por esta solicitud.</p>
+        {d.refundRequest.refundedTotal !== undefined && <p className="mt-1">Total devuelto al medio original: {money(d.refundRequest.refundedTotal)}.</p>}
+        {d.refundRequest.refundedTotal !== undefined && <p className="mt-1">Costo que conserva PayPal: {money(d.refundRequest.feeRetained??0)}. Cargo por cancelación: {money(d.refundRequest.serviceFee??0)}.</p>}
+        {!!d.refundRequest.feeBalancePending && <p className="mt-1 text-amber-800">Saldo adicional a favor del fan: {money(d.refundRequest.feeBalancePending)}, porque PayPal reintegró parte de su comisión. Su devolución sigue pendiente dentro de esta misma reserva.</p>}
+        {d.refundRequest.feeBalancePending === 0 && <p className="mt-1">El ajuste de la comisión está incluido en el total devuelto. No queda saldo pendiente por este ajuste.</p>}
+      </div>}
 
       {countering && (
         <div className="mt-3 space-y-3 rounded-xl border border-line bg-gray-50 p-3" data-testid="counter-form">
@@ -330,7 +336,7 @@ const ReserveBookingCard: React.FC<Props> = ({ booking: b, user, as, onChanged, 
         </div>
       )}
 
-      {cancelled?.paid && cancelled.refundChoice === 'original' && (cancelled.refundServiceFee
+      {cancelled?.paid && cancelled.refundChoice === 'original' && d.refundRequest?.refundedTotal === undefined && (cancelled.refundServiceFee
         ? <p className="mt-2 text-sm text-ink/70" data-testid="refund-amount">{fill(t('reserveCancel.refundAmountService'), { amount: money(cancelled.refundAmount ?? 0), fee: money(cancelled.refundFee ?? 0), service: money(cancelled.refundServiceFee), state: cancelled.refundState === 'completed' ? 'confirmada' : 'registrada, pendiente de confirmación' })}</p>
         : cancelled.refundFee
         ? <p className="mt-2 text-sm text-ink/70" data-testid="refund-amount">{fill(t('reserveCancel.refundAmount'), { amount: money(cancelled.refundAmount ?? 0), fee: money(cancelled.refundFee), state: cancelled.refundState === 'completed' ? 'confirmada' : 'registrada, pendiente de confirmación' })}</p>

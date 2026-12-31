@@ -133,14 +133,29 @@ export const createSupabaseSocial = (sb: SupabaseClient): SocialBackend => ({
     return ok;
   },
 
-  async uploadMedia(user, original, kind = 'post') {
+  async uploadMedia(user, original, kind = 'post', uploadId) {
     const check = validateMedia(original);
     if (!check.type) return fail(check.error!);
-    // Photos go up already shrunk (see postImage.ts); videos as they are.
-    const file = check.type === 'image' ? await shrinkPostImage(original) : original;
-    const path = `${user.id}/${newId()}.${extensionOf(file)}`;
+    // Stable uploads come from the already-prepared draft: never recompress on retry.
+    const file = check.type === 'image' && !uploadId ? await shrinkPostImage(original) : original;
+    if (uploadId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uploadId)) return fail('No se pudo recuperar el archivo.');
+    const path = `${user.id}/${uploadId ?? newId()}.${extensionOf(file)}`;
     const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type, upsert: false });
     if (error) {
+      // Retry the original path without overwriting. A lost response can hide
+      // a complete upload; recover it only if its bytes match the selected file.
+      if (uploadId) {
+        const { data: stored } = await sb.storage.from(BUCKET).download(path);
+        if (stored && stored.size === file.size) {
+          const [a, b] = await Promise.all([stored.arrayBuffer(), file.arrayBuffer()]);
+          const left = new Uint8Array(a), right = new Uint8Array(b);
+          if (left.every((value, index) => value === right[index])) {
+            const moderation = await moderateUpload(sb, BUCKET, path, kind, check.type);
+            if (moderation === 'rejected') return fail(REJECTED_MESSAGE);
+            return { ok: true, media: { path, type: check.type, moderation } };
+          }
+        }
+      }
       const tooBig = /size|large|payload/i.test(error.message);
       return fail(tooBig ? 'El archivo es demasiado grande' : 'No se pudo subir el archivo. Inténtalo de nuevo.');
     }

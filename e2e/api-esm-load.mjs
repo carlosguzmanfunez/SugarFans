@@ -22,7 +22,7 @@ for (const dir of ['src/config', 'src/lib']) {
   for (const f of readdirSync(dir).filter((f) => f.endsWith('.json'))) cpSync(join(dir, f), join(out, dir, f));
 }
 writeFileSync(join(out, 'package.json'), '{"type":"module"}');
-if (!existsSync(join(out, 'node_modules'))) symlinkSync(resolve(root, 'node_modules'), join(out, 'node_modules'), 'dir');
+if (!existsSync(join(out, 'node_modules'))) symlinkSync(resolve(root, 'node_modules'), join(out, 'node_modules'), process.platform === 'win32' ? 'junction' : 'dir');
 
 const functions = readdirSync('api').filter((f) => f.endsWith('.ts') && !f.startsWith('_'));
 let failed = 0;

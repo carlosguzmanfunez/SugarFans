@@ -11,6 +11,7 @@ on:
       - 'e2e/paypal-api.mjs'
       - 'e2e/public-provider-config.mjs'
       - 'e2e/api-esm-load.mjs'
+      - 'e2e/post-recovery.mjs'
       - 'src/components/AdminProjection.tsx'
       - 'e2e/admin-projection-ui.mjs'
       - 'package.json'
@@ -39,6 +40,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      - run: npm run test:post-recovery
       - run: npm run test:public-config
       - run: npm run test:access
       - run: npm run e2e:paypal

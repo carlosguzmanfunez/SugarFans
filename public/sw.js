@@ -1,8 +1,20 @@
-// Fans Reserve service worker: only shows phone alerts (Web Push) and opens the
-// right screen when one is tapped. It does not cache pages. The alerts are sent
-// by the Vercel function api/push.ts.
-self.addEventListener('install', () => self.skipWaiting());
+// Cache one static, anonymous offline notice only. Never cache application
+// pages, API responses, media, account data or authenticated navigations.
+const OFFLINE_CACHE = 'fansreserve-offline-v1';
+const OFFLINE_PAGE = '/offline.html';
+self.addEventListener('install', (event) => event.waitUntil(
+  caches.open(OFFLINE_CACHE).then(cache => cache.add(new Request(OFFLINE_PAGE, { cache: 'reload', credentials: 'omit' }))).then(() => self.skipWaiting())
+));
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
+
+self.addEventListener('fetch', (event) => {
+  const request = event.request, url = new URL(request.url);
+  if (request.method !== 'GET' || request.mode !== 'navigate' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  event.respondWith(fetch(request).catch(async () => {
+    const page = await caches.match(OFFLINE_PAGE, { cacheName: OFFLINE_CACHE });
+    return page || new Response('Sin conexión. Revisa internet y vuelve a abrir la página.', { status: 503, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+  }));
+});
 
 self.addEventListener('push', (event) => {
   let data = {};

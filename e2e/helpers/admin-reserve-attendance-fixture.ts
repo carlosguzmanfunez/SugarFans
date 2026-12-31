@@ -15,6 +15,10 @@ export function seedAttendance(empty=false){
    r.reminders.push({role,minutes_before:10,created_at:at(-600),push_accepted_at:at(-598)});
   }
   records[id]=r;bookings.push(b);
+  if(i===5){
+   b.title='Reserve · reconexión a revisar';r.title=b.title;
+   r.events.push({id:`${id}-fan-connection`,role:'fan',kind:'connection_problem',source:'browser',at:at(300)});
+  }
  }
  writeJSON('vip_bookings',bookings);writeJSON('session_evidence_demo',records);
 }

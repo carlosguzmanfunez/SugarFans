@@ -175,7 +175,7 @@ export interface CounterOffer {
 // before Reserve: those are virtual, for one person.
 export interface BookingDetails {
   sessionPolicyVersion?: string;
-  refundRequest?: { id: string; state: string; reason: string };
+  refundRequest?: { id: string; state: string; reason: string; refundedTotal?:number;feeBalancePending?:number;feeReturned?:number;feeRetained?:number;serviceFee?:number };
   approvalRequired?: boolean;
   paymentExpiredAt?: string;
   country?: string;
@@ -459,7 +459,7 @@ export interface Backend {
   // Sets the new password from the emailed link (`token` is only used by the local store).
   resetPassword(password: string, token?: string): Promise<AuthResult>;
   // Admins can publish as a platform-run profile (asProfileId "m-…").
-  addPost(user: User, content: string, isLocked: boolean, media?: MediaUpload, asProfileId?: string): Promise<AuthResult>;
+  addPost(user: User, content: string, isLocked: boolean, media?: MediaUpload, asProfileId?: string, submissionId?: string): Promise<AuthResult>;
   deletePost(user: User, postId: string): Promise<AuthResult>;
   listAccounts(): Promise<User[]>;
 

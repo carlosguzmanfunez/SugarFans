@@ -132,8 +132,10 @@ const refresh = async (ctx: Ctx, e: ReturnType<typeof bunnyEnv>, row: CdnRow): P
   const v = await bunny(ctx, e, `/videos/${encodeURIComponent(row.video_id)}`);
   if (!v.ok) return row;
   const status = Number(v.data?.status);
+  // GET /videos uses VideoModelStatus (4 Finished, 5 Error, 6 UploadFailed).
+  // Progress alone cannot turn a failed or unfinished upload into a playable copy.
   const next: Partial<CdnRow> =
-    status === 4 || (Number(v.data?.encodeProgress) >= 100 && status !== 5)
+    status === 4
       ? { status: 'ready', width: Number(v.data?.width) || null, height: Number(v.data?.height) || null }
       : status === 5 || status === 6
         ? { status: 'failed' }

@@ -24,7 +24,8 @@ const login = async (page, email) => {
   await page.locator('input[type=password]').fill('demo1234');
   await page.locator('form input[type=checkbox]').uncheck();
   await page.locator('form button[type=submit]').click();
-  await page.waitForURL((url) => url.pathname === '/');
+  await page.waitForURL((url) => !url.pathname.startsWith('/login'));
+  assert.ok(await page.evaluate(() => Boolean(sessionStorage.getItem('fansreserve_session')||localStorage.getItem('fansreserve_session'))), 'La cuenta de prueba debe quedar conectada.');
 };
 
 try {
@@ -35,7 +36,12 @@ try {
     await context.route('**/*', (route) => route.request().url().startsWith(origin) ? route.continue() : route.abort());
     const creator = await context.newPage();
     const fan = await context.newPage();
-    for (const page of [creator, fan]) page.on('pageerror', (error) => errors.push(error.message));
+    for (const page of [creator, fan]) {
+      page.on('pageerror', (error) => errors.push(error.message));
+      await page.addLocatorHandler(page.getByTestId('install-sheet'), async sheet => {
+        await sheet.getByRole('button',{name:'Ahora no',exact:true}).click();
+      });
+    }
     await login(creator, 'creator@sugarfans.com');
     await login(fan, 'fan@sugarfans.com');
     await creator.goto(`${origin}/creator/dashboard`);
@@ -76,14 +82,17 @@ try {
     await creator.screenshot({ path: join(out, `perfil-galeria-${device}.png`), animations: 'disabled' });
     await ownTile.click();
     await viewer.getByTestId('media-viewer-caption').getByText('Video exclusivo del ensayo de descargas').waitFor();
-    assert.equal(await viewer.locator('video').count(), 0);
+    // Selecting the gallery tile starts only the chosen video, just like its post.
+    await creator.waitForFunction(() => { const v = document.querySelector('[data-testid="media-viewer-video"]'); return v && v.readyState >= 2 && !v.paused; });
     await viewer.getByRole('button', { name: 'Cerrar', exact: true }).click();
 
     await fan.goto(`${origin}/creator/1`);
-    const locked = fan.getByTestId('post').filter({ hasText: 'Video exclusivo del ensayo de descargas' });
+    const locked = fan.locator(`[data-testid="post"][id="post-${videoId}"]`);
     await locked.getByText('Contenido exclusivo para suscriptores').waitFor();
+    assert.equal(await locked.getByText('Video exclusivo del ensayo de descargas', { exact: true }).count(), 0);
     assert.equal(await locked.getByTestId('post-video').count(), 0);
     assert.equal(await locked.locator('video').count(), 0);
+    assert.equal(await locked.getByText('Video exclusivo del ensayo de descargas',{exact:true}).count(),0,'La tarjeta bloqueada tampoco revela el texto privado.');
     const publicPhoto = fan.getByTestId('post').filter({ hasText: 'Foto del ensayo de descargas' });
     await publicPhoto.getByTestId('post-image').scrollIntoViewIfNeeded();
     await fan.waitForFunction((img) => img.complete && img.naturalWidth > 0, await publicPhoto.getByTestId('post-image').elementHandle());

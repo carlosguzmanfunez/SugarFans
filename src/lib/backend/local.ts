@@ -907,11 +907,16 @@ export const localBackend: Backend = {
     return ok;
   },
 
-  async addPost(user, content, isLocked, media, asProfileId) {
+  async addPost(user, content, isLocked, media, asProfileId, submissionId) {
     if (!content.trim() && !media) return fail('Escribe algo o añade una foto o video');
     if (asProfileId && (user.role !== 'admin' || !asProfileId.startsWith('m-'))) return fail('Esta acción no está permitida');
+    const existingAuthor = submissionId ? loadAccounts().find(a => a.createdPosts.some(p => p.id === submissionId)) : undefined;
+    const existing = existingAuthor?.createdPosts.find(p => p.id === submissionId);
+    if (existing) return existingAuthor?.id === user.id && existing.content === content.trim()
+      && existing.isLocked === isLocked && existing.mediaPath === media?.path && existing.mediaType === media?.type
+      && existing.creatorProfileId === asProfileId ? ok : fail('Esta publicación ya se guardó con otro contenido.');
     const post = {
-      id: newId(),
+      id: submissionId ?? newId(),
       content: content.trim(),
       isLocked,
       createdAt: new Date().toISOString(),

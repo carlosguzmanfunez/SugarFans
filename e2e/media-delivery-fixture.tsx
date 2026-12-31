@@ -1,11 +1,13 @@
 // Internal, disconnected fixture. Never imported by the application.
 import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
+import { AuthProvider } from '../src/context/AuthContext';
 import PostCard, { type DisplayPost } from '../src/components/PostCard';
 import MediaViewer from '../src/components/MediaViewer';
 import OnDemandVideo from '../src/components/OnDemandVideo';
 import VideoPreview from '../src/components/VideoPreview';
 import { CoverImage } from '../src/components/CoverArt';
+import { AuthProvider } from '../src/context/AuthContext';
 
 const scenario = new URLSearchParams(location.search).get('scenario') || 'photos';
 const post = (id: string, type: 'image' | 'video', locked = false): DisplayPost => ({
@@ -55,4 +57,4 @@ const Fixture = () => {
   );
 };
 
-createRoot(document.getElementById('root')!).render(<Fixture />);
+createRoot(document.getElementById('root')!).render(<AuthProvider><Fixture /></AuthProvider>);

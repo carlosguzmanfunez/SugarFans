@@ -434,6 +434,7 @@ const RETIRED_PICKER_TYPES: Partial<Record<CreatorCategoryId, ReadonlySet<string
   cocina: new Set(['qa-session', 'tasting', 'event']),
   musica: new Set(['listening-session', 'qa-session', 'early-access', 'workshop', 'event', 'appearance']),
   gaming: new Set(['private-match', 'coaching', 'qa-session', 'event']),
+  arte: new Set(['event']),
 };
 
 export const experienceTypesFor = (category: CreatorCategory, modality?: ReserveModality) =>

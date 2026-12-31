@@ -33,6 +33,19 @@ try{
   const dialog=page.getByRole('dialog');await dialog.getByTestId('admin-attendance-detail').waitFor();assert.ok((await dialog.innerText()).includes('Revisar registros'));assert.ok((await dialog.innerText()).includes('no deciden descuentos'));
   await page.screenshot({path:join(out,'detalle-escritorio.png'),fullPage:true});await page.keyboard.press('Escape');
  });
+ await check('Una reconexión queda visible en el panel y en la constancia sin declarar culpa ni borrar minutos',async()=>{
+  await panel.getByRole('searchbox').fill('reconexión a revisar');await panel.getByRole('button',{name:'Buscar reservas',exact:true}).click();
+  await panel.getByText('Revisar conexión',{exact:true}).waitFor();
+  await panel.getByRole('button',{name:/Ver constancia de Reserve/}).click();
+  const dialog=page.getByRole('dialog');await dialog.getByTestId('admin-attendance-detail').waitFor();
+  assert.ok((await dialog.innerText()).includes('15 min 0 s'));
+  await dialog.getByRole('region',{name:'Problemas de conexión notificados'}).waitFor();
+  assert.ok((await dialog.innerText()).includes('no prueban cuánto duró'));
+  const event=page.waitForEvent('download');await dialog.getByRole('button',{name:'Descargar constancia',exact:true}).click();
+  const text=readFileSync(await (await event).path(),'utf8');assert.ok(text.includes('Revisar conexión'));assert.ok(text.includes('Fan · Notificó un problema de conexión'));
+  assert.ok(text.includes('15 min 0 s'));assert.ok(text.includes('no decide responsabilidad'));
+  await page.screenshot({path:join(out,'reconexion-revision.png'),fullPage:true});await page.keyboard.press('Escape');
+ });
  await check('Móvil y escritorio conservan contenido, foco y fechas completas sin desbordes',async()=>{
   await panel.getByRole('searchbox').fill('');await panel.getByRole('button',{name:'Buscar reservas',exact:true}).click();await page.waitForFunction(()=>document.querySelectorAll('[data-testid=admin-attendance-row]').length===20);
   for(const width of [320,390,768,1280]){

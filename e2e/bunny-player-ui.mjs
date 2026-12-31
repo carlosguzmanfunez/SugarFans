@@ -10,6 +10,7 @@ const poster = 'https://vz-test.b-cdn.net/g1/thumbnail.jpg?token=t&expires=9';
 const entry = `
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { AuthProvider } from './src/context/AuthContext';
 import OnDemandVideo from './src/components/OnDemandVideo';
 const poster = ${JSON.stringify(poster)};
 const vertical = 'https://player.mediadelivery.net/embed/777/g1?token=abc&expires=9#r=1080x1920&p=' + encodeURIComponent(poster);
@@ -17,12 +18,12 @@ const filled = 'https://player.mediadelivery.net/embed/777/g3?token=abc&expires=
 const horizontal = 'https://player.mediadelivery.net/embed/777/g2?token=abc&expires=9#r=1920x1080';
 const supabase = 'https://db.example.invalid/storage/v1/object/sign/post-media/x.mp4?token=t';
 createRoot(document.getElementById('root')).render(
-  <div style={{ width: 390 }}>
+  <AuthProvider><div style={{ width: 390 }}>
     <div id="a"><OnDemandVideo src={vertical} seed="a" testId="va" /></div>
     <div id="b"><OnDemandVideo src={horizontal} seed="b" testId="vb" /></div>
     <div id="c"><OnDemandVideo src={supabase} seed="c" testId="vc" /></div>
     <div id="d" style={{ height: 700, display: 'flex' }}><OnDemandVideo src={filled} seed="d" testId="vd" fill /></div>
-  </div>
+  </div></AuthProvider>
 );`;
 const out = await build({
   stdin: { contents: entry, resolveDir: process.cwd(), loader: 'tsx' },
@@ -30,7 +31,7 @@ const out = await build({
   write: false,
   format: 'iife',
   jsx: 'automatic',
-  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
+  define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': JSON.stringify({MODE:'offline'}) },
   loader: { '.svg': 'dataurl', '.png': 'dataurl', '.webp': 'dataurl', '.jpg': 'dataurl' },
   logLevel: 'silent',
 });

@@ -173,14 +173,23 @@ export const createLocalSocial = (deps: Deps): SocialBackend => {
       return commit((s) => ({ ...s, comments: s.comments.filter((x) => x.id !== commentId) }));
     },
 
-    async uploadMedia(user, original) {
+    async uploadMedia(user, original, _kind, uploadId) {
       const check = validateMedia(original);
       if (!check.type) return fail(check.error!);
       // Photos go up already shrunk (see postImage.ts); videos as they are.
-      const file = check.type === 'image' ? await shrinkPostImage(original) : original;
+      const file = check.type === 'image' && !uploadId ? await shrinkPostImage(original) : original;
       if (user.role !== 'creator' && user.role !== 'admin') return fail('Solo los creadores pueden subir contenido');
-      const path = `${user.id}/${newId()}.${extensionOf(file)}`;
+      const path = `${user.id}/${uploadId ?? newId()}.${extensionOf(file)}`;
       try {
+        if (uploadId) {
+          const existing = await tx<Blob | undefined>('readonly', s => s.get(path));
+          if (existing) {
+            const [a, b] = await Promise.all([existing.arrayBuffer(), file.arrayBuffer()]);
+            const left = new Uint8Array(a), right = new Uint8Array(b);
+            return left.length === right.length && left.every((v, i) => v === right[i])
+              ? { ok: true, media: { path, type: check.type } } : fail('Este archivo ya se guardó con otro contenido.');
+          }
+        }
         await tx('readwrite', (s) => s.put(file, path));
       } catch {
         return fail('No se pudo guardar el archivo en este navegador');

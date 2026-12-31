@@ -198,6 +198,17 @@ assert.equal(thumb.searchParams.get('token'), tTok);
 assert.equal(cdn.get(MINE).status, 'ready');
 ok('Al terminar de convertirse da un enlace firmado que vence en 1 hora, con su miniatura firmada');
 
+// Polling uses VideoModelStatus from GET /videos/{id}, not webhook status codes.
+for(const status of [5,6,3,999]){
+ Object.assign(row,{status:'encoding',updated_at:new Date(Date.now()-60_000).toISOString()});
+ Object.assign(bunnyVideos.get(row.video_id),{status,encodeProgress:100});
+ const result=await access([MINE],'fan-token');assert.equal(result.urls[MINE],undefined,`Estado ${status}: el 100% no debe sustituir la confirmación de finalización`);
+ assert.equal(cdn.get(MINE).status,[5,6].includes(status)?'failed':'encoding');
+}
+ok('Un fallo, una conversión aún en curso o un estado desconocido no se presentan como video listo aunque indiquen 100%');
+Object.assign(row,{status:'ready',updated_at:new Date().toISOString()});
+Object.assign(bunnyVideos.get(row.video_id),{status:4,encodeProgress:100});
+
 // 7. Visitors without a session get links for free videos (Storage decides, as anon).
 out = await access([MINE], undefined);
 assert.ok(out.urls[MINE]);

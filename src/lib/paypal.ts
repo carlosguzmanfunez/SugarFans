@@ -99,6 +99,10 @@ export const createPaypalOrder = async (purchase: Exclude<PaypalPurchase, { kind
 export const capturePaypalOrder = async (orderId: string) =>
   (await call<{ ok: true; captureId?: string | null }>({ action: 'capture', orderId })).captureId || orderId;
 export const sendReserveRefund = async (requestId: string) => call<{ ok: boolean }>({ action: 'reserve-refund', requestId });
+export const previewReserveRefundFee = async (requestId:string) => call<import('./reserveControl').ReserveRefundFeePlan>({action:'reserve-refund-fee-preview',requestId});
+export const approveReserveRefundFee = async (requestId:string,expected:string,key:string,note:string) => call<{partId:string;amount:number}>({action:'reserve-refund-fee-approve',requestId,expected,key,note});
+export const sendReserveRefundFee = async (partId:string) => call<{ok:boolean}>({action:'reserve-refund-fee',partId});
+export const finishReserveRefundFee = async (requestId:string,expected:string,key:string,note:string) => call<{completed:boolean}>({action:'reserve-refund-fee-finish',requestId,expected,key,note});
 
 export const createPaypalSubscription = async (creatorProfileId: string) =>
   (await call<{ subscriptionId: string }>({ action: 'subscribe', creatorProfileId })).subscriptionId;

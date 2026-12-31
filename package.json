@@ -29,6 +29,7 @@
     "test:push-device-state": "node e2e/push-device-state.mjs",
     "test:subscription-notifications": "node e2e/subscription-notifications.mjs",
     "test:post-image": "node e2e/post-image-shrink.mjs && node e2e/phone-photo-load.mjs",
+    "test:post-recovery": "node e2e/post-recovery.mjs",
     "test:request-count": "node e2e/shared-request.mjs && node e2e/request-count.mjs",
     "test:bunny-video": "node e2e/bunny-video-api.mjs",
     "test:api-esm": "node e2e/api-esm-load.mjs",
@@ -104,6 +105,8 @@
     "test:reserve-catalog-ui": "vite build --mode offline && node e2e/reserve-catalog-ui.mjs",
     "test:reserve-cancellation-db": "node e2e/reserve-cancellation-postgres.mjs",
     "test:reserve-refund-fee-db": "node e2e/reserve-refund-fee-postgres.mjs",
+    "test:reserve-refund-api": "node e2e/reserve-refund-api.mjs",
+    "test:reserve-refund-fee-ui": "vite build --mode offline && node e2e/reserve-refund-fee-ui.mjs",
     "test:reserve-cancellation-ui": "vite build --mode offline && node e2e/reserve-cancellation-ui.mjs",
     "test:reserve-wizard-ui": "vite build --mode offline && node e2e/reserve-wizard-ui.mjs",
     "test:become-creator-db": "node e2e/become-creator-db.mjs",
@@ -185,6 +188,6 @@
     "playwright": "^1.65.0",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.7.0",
-    "vite": "6.4.5"
+    "vite": "6.4.6"
   }
 }

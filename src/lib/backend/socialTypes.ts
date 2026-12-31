@@ -117,7 +117,7 @@ export interface SocialBackend {
   comments(postId: string): Promise<PostComment[]>;
   addComment(user: User, postId: string, creatorProfileId: string, body: string): Promise<AuthResult>;
   deleteComment(user: User, commentId: string): Promise<AuthResult>;
-  uploadMedia(user: User, file: File, kind?: 'post' | 'perk_video'): Promise<AuthResult & { media?: MediaUpload }>;
+  uploadMedia(user: User, file: File, kind?: 'post' | 'perk_video', uploadId?: string): Promise<AuthResult & { media?: MediaUpload }>;
   removeMedia(user: User, path: string): Promise<void>;
   // basic: only the profile row (price, verified), without category and cover: one
   // request instead of three, for lists.
