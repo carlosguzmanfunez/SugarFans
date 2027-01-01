@@ -1,4 +1,5 @@
 import React from 'react';
+import { RESERVE_CALLS_ONLY } from '../config/features';
 import type { Creator } from '../data/mockData';
 import type { DisplayPost } from './PostCard';
 import Icon from './Icon';
@@ -55,7 +56,7 @@ const CreatorSubscriptionSummary: React.FC<Props> = ({ creator, posts, isSubscri
         </div>
       )}
 
-      <p className="border-t border-brand-100 bg-brand-50/40 px-4 py-3 text-xs leading-relaxed text-ink/75 sm:px-6">La suscripción incluye contenido. Las videollamadas 1:1 y los eventos de Reserve se reservan y pagan por separado.</p>
+      <p className="border-t border-brand-100 bg-brand-50/40 px-4 py-3 text-xs leading-relaxed text-ink/75 sm:px-6">{RESERVE_CALLS_ONLY ? 'Puedes ver las publicaciones gratuitas y suscribirte al contenido exclusivo. Las videollamadas 1:1 se reservan y pagan por separado.' : 'La suscripción incluye contenido. Las videollamadas 1:1 y los eventos de Reserve se reservan y pagan por separado.'}</p>
     </section>
   );
 };

@@ -1,6 +1,8 @@
 import ReserveCitySelector, { useReserveDestination } from '../components/reserve/ReserveCitySelector';
 import { visibleAtLocation } from '../lib/reserveLocation';
 import React, { useState } from 'react';
+import { RESERVE_CALLS_ONLY } from '../config/features';
+import { reserveOfferEnabled } from '../lib/reserveOffer';
 import { useSeoPage } from '../hooks/usePageMeta';
 import { matchesCreatorSearch, searchText } from '../lib/creatorSearch';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -70,6 +72,7 @@ const ReservePage: React.FC = () => {
     (!query.startsWith('@') && [e.title, experienceCopy(e, language).title, experienceCopy(e, language).description].some((text) => searchText(text).includes(query)));
 
   const visible = experiences
+    .filter(reserveOfferEnabled)
     .filter((e) => e.active)
     .filter((e) => visibleAtLocation(e, destination))
     // Events that already happened aren't bookable.
@@ -111,18 +114,18 @@ const ReservePage: React.FC = () => {
           />
         </div>
         <ReserveAccessNotice />
-        <ReserveCitySelector experiences={experiences} />
+        {!RESERVE_CALLS_ONLY && <ReserveCitySelector experiences={experiences} />}
         <ReserveLanguageSelector />
         <div className="mb-6 space-y-3 sm:mb-8">
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Tipo de Reserve" data-testid="reserve-products">
+          {!RESERVE_CALLS_ONLY && <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Tipo de Reserve" data-testid="reserve-products">
             {PRODUCTS.map((p) => (
               <button key={p.id} type="button" aria-pressed={product === p.id} onClick={() => setProduct(p.id)} className={chip(product === p.id)}>
                 <i aria-hidden="true" className={`fas ${p.icon} text-xs`}></i>
                 {p.label}
               </button>
             ))}
-          </div>
-          <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Modalidad">
+          </div>}
+          {!RESERVE_CALLS_ONLY && <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Modalidad">
             <button type="button" aria-pressed={modality === 'all'} onClick={() => setModality('all')} className={chip(modality === 'all')}>
               Todas
             </button>
@@ -132,7 +135,7 @@ const ReservePage: React.FC = () => {
                 {RESERVE_MODALITIES[m].label}
               </button>
             ))}
-          </div>
+          </div>}
           <label className="flex items-center gap-3 text-sm text-ink/70 sm:max-w-xs">
             <span className="shrink-0">Categoría</span>
             <select name="reserveCategory" value={category} onChange={(e) => setCategory(e.target.value)} className="block w-full rounded-full border border-line bg-white px-4 py-2 text-sm text-ink">
@@ -170,13 +173,19 @@ const ReservePage: React.FC = () => {
                 <li key={s} className="flex items-center gap-3 text-sm text-ink/80">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">{i + 1}</span>
                   {
-                    [
+                    (RESERVE_CALLS_ONLY ? [
+                      'Elige una llamada 1:1 y un horario disponible, o envía una propuesta.',
+                      'La llamada publicada se confirma al pagar. Si envías una propuesta, espera la respuesta del creador.',
+                      'Paga al reservar una llamada publicada, o después de que el creador acepte tu propuesta.',
+                      'Revisa la confirmación con fecha, hora local y duración.',
+                      'Entra a tu Sala 1:1 dentro de Fans Reserve a la hora acordada.',
+                    ] : [
                       'Eliges una experiencia, o propones una personalizada.',
                       'El creador la acepta, la rechaza o te hace una contraoferta.',
                       'Pagas solo cuando la acepta.',
                       'Recibes la confirmación con fecha, hora y lugar.',
                       'Vives la experiencia: en la Sala 1:1 o la sala del evento de Fans Reserve, o en el venue acordado.',
-                    ][i]
+                    ])[i]
                   }
                 </li>
               ))}
@@ -190,12 +199,16 @@ const ReservePage: React.FC = () => {
           <div className="rounded-2xl bg-gray-50 p-5" data-testid="reserve-allowed">
             <h3 className="font-semibold text-ink">Qué puedes reservar</h3>
             <ul className="mt-3 space-y-2 text-sm text-ink/80">
-              {[
+              {(RESERVE_CALLS_ONLY ? [
+                'Videollamadas 1:1 dentro de Fans Reserve',
+                'Un horario disponible en la agenda del creador',
+                'Una propuesta de llamada con tu fecha y presupuesto',
+              ] : [
                 'Clases y talleres: cocina, música, arte, maquillaje',
                 'Coaching, entrenamiento y asesorías',
                 'Q&A, masterclasses y eventos en grupo',
                 'Videollamadas 1:1 con un propósito definido',
-              ].map((p) => (
+              ]).map((p) => (
                 <li key={p} className="flex gap-2">
                   <i aria-hidden="true" className="fas fa-check mt-1 text-xs text-emerald-600"></i>
                   {p}
@@ -203,7 +216,7 @@ const ReservePage: React.FC = () => {
               ))}
             </ul>
             <p className="mt-4 text-sm text-ink/70">
-              Cada experiencia dice qué se hace, dónde, cuánto dura y cuánto cuesta. Las presenciales ocurren en venues, estudios, eventos y lugares públicos o profesionales.
+              {RESERVE_CALLS_ONLY ? 'Cada llamada indica su tema, duración y precio. Las publicaciones gratuitas y el contenido por suscripción siguen disponibles en el perfil del creador.' : 'Cada experiencia dice qué se hace, dónde, cuánto dura y cuánto cuesta. Las presenciales ocurren en venues, estudios, eventos y lugares públicos o profesionales.'}
             </p>
             <Link to="/legal?doc=reserve-policy" className="mt-4 inline-flex items-center gap-1.5 text-sm font-semibold text-ink underline underline-offset-2" data-testid="reserve-rules-link">
               Ver qué está permitido y qué no

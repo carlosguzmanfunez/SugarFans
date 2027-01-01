@@ -1,4 +1,5 @@
 import React from 'react';
+import { RESERVE_CALLS_ONLY } from '../config/features';
 import { useSeoPage } from '../hooks/usePageMeta';
 import { Link } from 'react-router-dom';
 import { BECOME_CREATOR_LINK, canBecomeCreator } from '../lib/becomeCreator';
@@ -12,7 +13,7 @@ import Avatar from '../components/Avatar';
 // example profile to look at. No creator % here (same rule as "Para creadores").
 const faces = demoCreators.filter((c) => ['1', '2', '3', '4', '5'].includes(c.id));
 
-const WAYS = [
+const ALL_WAYS = [
   {
     icon: 'fa-star',
     title: 'Suscripción mensual',
@@ -34,6 +35,8 @@ const WAYS = [
     body: 'Saludo y fotos con tu creador de contenido, en persona, en un evento o lugar público. O un fan te invita a su fiesta en un salón de eventos para hacerla más exclusiva.',
   },
 ];
+
+const WAYS = ALL_WAYS.filter((way) => !RESERVE_CALLS_ONLY || ['fa-star', 'fa-video'].includes(way.icon));
 
 const STEPS = [
   { title: 'Crea tu cuenta gratis', body: 'Tu foto, tu bio y tus redes. Te toma unos minutos.' },

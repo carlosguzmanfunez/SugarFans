@@ -1,4 +1,5 @@
 import React from 'react';
+import { RESERVE_CALLS_ONLY } from '../config/features';
 import { Link } from 'react-router-dom';
 import BrandLogo from './BrandLogo';
 import { BRAND } from '../config/brand';
@@ -65,7 +66,7 @@ const Footer: React.FC = () => {
         <div className="max-w-sm">
           <BrandLogo size={compact ? 'xs' : 'sm'} tone="dark" className={compact ? 'min-h-8' : ''} />
           <p className={compact ? 'mt-2 text-[13px] leading-5 text-white/60' : 'mt-4 text-[15px] leading-relaxed text-white/60'}>
-            Membresías, contenido exclusivo y Reserve: videollamadas 1:1 y eventos definidos por cada creador.
+            {RESERVE_CALLS_ONLY ? 'Publicaciones gratuitas, contenido exclusivo por suscripción y videollamadas 1:1 con tus creadores.' : 'Membresías, contenido exclusivo y Reserve: videollamadas 1:1 y eventos definidos por cada creador.'}
           </p>
           <ul className={compact ? 'mt-2 flex flex-wrap gap-1 text-xs leading-4' : 'mt-5 flex flex-wrap gap-2 text-xs'}>
             {[

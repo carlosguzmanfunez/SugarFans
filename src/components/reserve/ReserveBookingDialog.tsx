@@ -1,4 +1,5 @@
 import { attendanceLocation, attendanceError, inPerson, locationLabel, visibleAtLocation } from '../../lib/reserveLocation';
+import { reserveOfferEnabled } from '../../lib/reserveOffer';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ReserveModal from './ReserveModal';
@@ -118,6 +119,12 @@ const ReserveBookingDialog: React.FC<Props> = ({ exp, user, startBooking, onNeed
   };
 
   const verb = bookLabel(exp, language);
+
+  if (!reserveOfferEnabled(exp)) return (
+    <ReserveModal title="Formato no disponible" onClose={onClose} size="md" testId="reserve-dialog">
+      <p className="text-sm text-ink/80">Por ahora puedes reservar videollamadas 1:1. Este formato está apagado; las reservas anteriores se conservan en tu historial.</p>
+    </ReserveModal>
+  );
 
   if (step === 'done') {
     return (

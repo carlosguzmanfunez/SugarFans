@@ -1,4 +1,6 @@
 import ReserveCitySelector, { useReserveDestination } from './ReserveCitySelector';
+import { reserveOfferEnabled } from '../../lib/reserveOffer';
+import { RESERVE_CALLS_ONLY } from '../../config/features';
 import { visibleAtLocation } from '../../lib/reserveLocation';
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -61,7 +63,7 @@ export const openCustomRequest = () => window.dispatchEvent(new Event(CUSTOM_EVE
 const CreatorReserveSection: React.FC<Props> = ({ creator, experiences: all, user, isOwner, onNeedLogin }) => {
   // Fans only see events that haven't happened yet; the creator sees all of theirs.
   const destination = useReserveDestination();
-  const experiences = all.filter((e) => isOwner || visibleAtLocation(e, destination)).filter((e) => isOwner || reserveProductOf(e) !== 'event' || isUpcomingEvent(e)).sort(catalogOrder);
+  const experiences = all.filter(reserveOfferEnabled).filter((e) => isOwner || visibleAtLocation(e, destination)).filter((e) => isOwner || reserveProductOf(e) !== 'event' || isUpcomingEvent(e)).sort(catalogOrder);
   const seats = useEventSeats(experiences);
   const [open, setOpen] = useState<{ exp: VipExperience; book: boolean } | null>(null);
   const [custom, setCustom] = useState(false);
@@ -120,10 +122,10 @@ const CreatorReserveSection: React.FC<Props> = ({ creator, experiences: all, use
         </div>
       </div>
 
-      {!isOwner && <ReserveCitySelector experiences={all} />}
+      {!isOwner && !RESERVE_CALLS_ONLY && <ReserveCitySelector experiences={all} />}
       <ReserveLanguageSelector />
       {expanded && <div id="reserve-body" data-testid="reserve-body">
-      <p className="mt-4 text-sm text-ink/70">Sesiones en vivo por nuestra plataforma, 1:1 o en grupo, y experiencias con fecha, duración, precio y reglas definidas por {first}.</p>
+      <p className="mt-4 text-sm text-ink/70">{RESERVE_CALLS_ONLY ? `Videollamadas solo entre tú y ${first}, con horario, duración y precio definidos.` : `Sesiones en vivo por nuestra plataforma, 1:1 o en grupo, y experiencias con fecha, duración, precio y reglas definidas por ${first}.`}</p>
       <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-gold-50 px-3 py-1 text-sm font-semibold text-gold-700 ring-1 ring-gold-200" data-testid="reserve-principle">
         <i aria-hidden="true" className="fas fa-shield-halved text-xs"></i>Reserva experiencias, no personas.
       </p>
@@ -156,7 +158,7 @@ const CreatorReserveSection: React.FC<Props> = ({ creator, experiences: all, use
       ) : (
         isOwner ? (
           <div className="mt-5 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-gold-300 bg-gold-50 p-5 text-center">
-            <p className="text-sm text-ink/80">Aún no publicas experiencias. Crea tu primer evento en grupo o tu videollamada 1:1 y empieza a recibir reservas.</p>
+            <p className="text-sm text-ink/80">{RESERVE_CALLS_ONLY ? 'Publica tu primera videollamada 1:1 y empieza a recibir reservas.' : 'Aún no publicas experiencias. Crea tu primer evento en grupo o tu videollamada 1:1 y empieza a recibir reservas.'}</p>
             <Link
               to="/creator/dashboard?tab=vip"
               className="inline-flex h-11 items-center gap-2 rounded-full bg-gradient-to-r from-gold-300 to-gold-500 px-5 text-sm font-bold text-night-900 shadow-md shadow-gold-400/30 transition hover:from-gold-400 hover:to-gold-600"
@@ -183,7 +185,7 @@ const CreatorReserveSection: React.FC<Props> = ({ creator, experiences: all, use
             onClick={() => (user ? setCustom(true) : onNeedLogin())}
             className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-full border border-ink px-5 text-sm font-semibold text-ink hover:bg-ink hover:text-white"
           >
-            <i aria-hidden="true" className="fas fa-wand-magic-sparkles"></i> Solicitar experiencia personalizada
+            <i aria-hidden="true" className="fas fa-wand-magic-sparkles"></i> {RESERVE_CALLS_ONLY ? 'Proponer una llamada 1:1' : 'Solicitar experiencia personalizada'}
           </button>
         </div>
       )}
@@ -210,6 +212,7 @@ export const UpcomingAccess: React.FC<{ creatorId: string; experiences: VipExper
   const destination = useReserveDestination();
   const language = useReserveLanguage();
   const events = experiences
+    .filter(reserveOfferEnabled)
     .filter((e) => isOwner || visibleAtLocation(e, destination))
     .filter((e) => reserveProductOf(e) === 'event' && isUpcomingEvent(e))
     .sort((a, b) => (eventStart(a)?.getTime() ?? 0) - (eventStart(b)?.getTime() ?? 0))

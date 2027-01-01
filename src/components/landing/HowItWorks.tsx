@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { RESERVE_CALLS_ONLY } from '../../config/features';
 import { useLocation } from 'react-router-dom';
 import { HOW } from '../../content/landing';
 import { RESERVE_COPY } from '../../config/reserve';
@@ -14,16 +15,16 @@ const options = [
   {
     key: 'reserve',
     title: 'Reserve',
-    description: 'Elige una videollamada, clase o evento que el creador ya publicó.',
+    description: RESERVE_CALLS_ONLY ? 'Reserva una videollamada 1:1 en los horarios que el creador tiene disponibles.' : 'Elige una videollamada, clase o evento que el creador ya publicó.',
   },
   {
     key: 'proposal',
-    title: 'Propón tu experiencia',
-    description: 'Envía tu propia idea al creador con la fecha y el presupuesto que tienes en mente.',
+    title: RESERVE_CALLS_ONLY ? 'Propón una llamada' : 'Propón tu experiencia',
+    description: RESERVE_CALLS_ONLY ? 'Propón el tema, la fecha y tu presupuesto para una videollamada 1:1.' : 'Envía tu propia idea al creador con la fecha y el presupuesto que tienes en mente.',
   },
 ];
 
-export const RESERVE_EXPLAINER = 'Reserve Events en grupo, videollamadas 1:1 y experiencias definidas por tus creadores. Cada una con su fecha, duración, precio, alcance y reglas.';
+export const RESERVE_EXPLAINER = RESERVE_CALLS_ONLY ? 'Videollamadas 1:1 con tus creadores, con horario, duración y precio definidos. Las publicaciones gratuitas y el contenido por suscripción siguen en cada perfil.' : 'Reserve Events en grupo, videollamadas 1:1 y experiencias definidas por tus creadores. Cada una con su fecha, duración, precio, alcance y reglas.';
 
 // withProposal=false where the big "Propón tu experiencia" section follows right
 // below (signed-in home), so the idea isn't told twice (Carlos 2026-11-13).

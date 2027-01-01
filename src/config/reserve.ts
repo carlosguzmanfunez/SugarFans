@@ -1,3 +1,5 @@
+import { RESERVE_CALLS_ONLY } from './features';
+
 // RESERVE: structured, creator-controlled access to experiences.
 //
 //   "Fans Reserve permite reservar experiencias, no personas."
@@ -438,14 +440,14 @@ const RETIRED_PICKER_TYPES: Partial<Record<CreatorCategoryId, ReadonlySet<string
 };
 
 export const experienceTypesFor = (category: CreatorCategory, modality?: ReserveModality) =>
-  category.experiences
+  (RESERVE_CALLS_ONLY ? ['video-call'] : category.experiences)
     .filter((id) => !RETIRED_PICKER_TYPES[category.id]?.has(id))
     .map(experienceTypeById)
     .filter((x): x is ReserveExperienceType => !!x)
     .filter((x) => !modality || x.modalities.includes(modality));
 
 export const modalitiesFor = (category: CreatorCategory, type: ReserveExperienceType) =>
-  type.modalities.filter((m) => category.modalities.includes(m));
+  type.modalities.filter((m) => category.modalities.includes(m) && (!RESERVE_CALLS_ONLY || m === 'virtual'));
 
 export const offersHomeServices = (category: CreatorCategory) => !NO_HOME_SERVICE_CATEGORIES.includes(category.id);
 
@@ -454,12 +456,13 @@ export const offersHomeServices = (category: CreatorCategory) => !NO_HOME_SERVIC
 // except in the categories that never offer private addresses.
 export const locationsFor = (category: CreatorCategory, type: ReserveExperienceType | null, modality: ReserveModality): LocationType[] => {
   if (modality === 'virtual') return ['online'];
+  if (RESERVE_CALLS_ONLY) return [];
   const base = (type ? type.locations : IN_PERSON_LOCATIONS).filter((l) => category.locations.includes(l) && !HOME_SERVICE_LOCATIONS.includes(l));
   return base.length && offersHomeServices(category) ? [...base, ...HOME_SERVICE_LOCATIONS] : base;
 };
 
 export const purposesFor = (category: CreatorCategory, modality: ReserveModality) =>
-  category.customPurposes.filter((p) => PURPOSES[p].modalities.includes(modality));
+  RESERVE_CALLS_ONLY ? (modality === 'virtual' ? ['session' as const] : []) : category.customPurposes.filter((p) => PURPOSES[p].modalities.includes(modality));
 
 // --- Creator controls ---------------------------------------------------------------
 
@@ -560,11 +563,11 @@ export const RESERVE_FLOW = ['Solicitud', 'Aceptación', 'Pago', 'Confirmación'
 export const RESERVE_COPY = {
   principle: 'Reserva experiencias, no personas.',
   gift: 'Los regalos son apoyo voluntario: no garantizan respuesta, conversación ni acceso. Si el creador tiene una Meta de experiencia, se van acumulando hasta que la completes.',
-  subscription: 'La suscripción da acceso al contenido exclusivo y a los beneficios que el creador define. Los Reserve Events, las videollamadas 1:1 y las demás experiencias de Reserve se reservan y pagan por separado.',
+  subscription: RESERVE_CALLS_ONLY ? 'La suscripción da acceso al contenido exclusivo. Las publicaciones gratuitas están disponibles sin suscripción. Las videollamadas 1:1 se reservan y pagan por separado.' : 'La suscripción da acceso al contenido exclusivo y a los beneficios que el creador define. Los Reserve Events, las videollamadas 1:1 y las demás experiencias de Reserve se reservan y pagan por separado.',
   subscriberLive: 'Live grupal incluido en tu suscripción. No es tiempo individual con el creador ni garantiza interacción individual.',
   event: 'Reserve Event: experiencia grupal con fecha, duración, precio y plazas definidas. Tu plaza garantiza el acceso al evento, no tiempo individual.',
   oneToOne: 'Reserve 1:1: videollamada solo entre tú y el creador, dentro de la reserva confirmada.',
-  reserve: 'Una Reserve es una experiencia concreta, con fecha, duración, precio y condiciones definidas por el creador, que el creador acepta o rechaza.',
-  payments: 'Pago seguro con PayPal: pagas cuando el creador acepta y recibes una confirmación clara de tu experiencia.',
+  reserve: RESERVE_CALLS_ONLY ? 'Una Reserve es una videollamada 1:1 con fecha, duración, precio y condiciones definidas. Si propones tu propia llamada, el creador debe aceptarla antes del pago.' : 'Una Reserve es una experiencia concreta, con fecha, duración, precio y condiciones definidas por el creador, que el creador acepta o rechaza.',
+  payments: RESERVE_CALLS_ONLY ? 'Las llamadas publicadas se pagan al reservar. Las propuestas se pagan después de que el creador las acepta. Recibes la confirmación de tu llamada.' : 'Pago seguro con PayPal: pagas cuando el creador acepta y recibes una confirmación clara de tu experiencia.',
   legalDraft: 'Borrador. Requiere revisión legal antes del lanzamiento a producción.',
 };

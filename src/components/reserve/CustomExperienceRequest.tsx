@@ -1,4 +1,5 @@
 import ReserveCitySelector, { useReserveDestination } from './ReserveCitySelector';
+import { RESERVE_CALLS_ONLY } from '../../config/features';
 import { attendanceError, inPerson, locationLabel, visibleAtLocation } from '../../lib/reserveLocation';
 import { usePlatformQuery } from '../../lib/platform';
 import React, { useEffect, useState } from 'react';
@@ -45,7 +46,8 @@ const CustomExperienceRequest: React.FC<Props> = ({ creator, user, onClose }) =>
   const { data: allExperiences } = usePlatformQuery(() => backend.listExperiences(), [], [] as import('../../lib/vip').VipExperience[]);
   const experiences = allExperiences.filter((e) => e.creatorProfileId === creator.id);
   const physicalAvailable = experiences.some((e) => e.active && inPerson(e.details) && visibleAtLocation(e, destination));
-  const [step, setStep] = useState(0);
+  const steps = RESERVE_CALLS_ONLY ? [2, 3, 4] : STEPS.map((_, i) => i);
+  const [step, setStep] = useState(RESERVE_CALLS_ONLY ? 2 : 0);
   const [done, setDone] = useState(false);
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
@@ -55,8 +57,8 @@ const CustomExperienceRequest: React.FC<Props> = ({ creator, user, onClose }) =>
   const [taken, setTaken] = useState<TakenSlot[]>([]);
   const [form, setForm] = useState<CustomRequestForm>({
     creatorProfileId: creator.id,
-    modality: category.modalities[0],
-    purpose: purposesFor(category, category.modalities[0])[0] ?? 'other',
+    modality: RESERVE_CALLS_ONLY ? 'virtual' : category.modalities[0],
+    purpose: RESERVE_CALLS_ONLY ? 'session' : purposesFor(category, category.modalities[0])[0] ?? 'other',
     purposeNote: '',
     date: '',
     time: '',
@@ -157,7 +159,7 @@ const CustomExperienceRequest: React.FC<Props> = ({ creator, user, onClose }) =>
 
   return (
     <ReserveModal
-      title="Solicitar experiencia personalizada"
+      title={RESERVE_CALLS_ONLY ? 'Proponer una llamada 1:1' : 'Solicitar experiencia personalizada'}
       subtitle={<>Para {creator.name} · {category.name}</>}
       onClose={onClose}
       testId="custom-request"
@@ -165,10 +167,10 @@ const CustomExperienceRequest: React.FC<Props> = ({ creator, user, onClose }) =>
         <div className="flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => (step === 0 ? onClose() : (setStep(step - 1), setError('')))}
+            onClick={() => (step === steps[0] ? onClose() : (setStep(steps[steps.indexOf(step) - 1]), setError('')))}
             className="h-11 rounded-full border border-line px-5 text-sm font-semibold text-ink"
           >
-            {step === 0 ? 'Cancelar' : 'Atrás'}
+            {step === steps[0] ? 'Cancelar' : 'Atrás'}
           </button>
           {step < STEPS.length - 1 ? (
             <button type="button" onClick={next} className="h-11 rounded-full bg-ink px-6 text-sm font-semibold text-white">Siguiente</button>
@@ -182,17 +184,17 @@ const CustomExperienceRequest: React.FC<Props> = ({ creator, user, onClose }) =>
     >
       <ReserveAccessNotice showPolicy={false} />
       <p className="mb-4 text-sm text-ink/70">Enviar una propuesta no aparta el horario. Si el creador acepta, tendrás 2 horas para pagar y confirmar.</p>
-      <ol className="mb-5 grid grid-cols-5 gap-1.5" aria-label="Pasos">
-        {STEPS.map((s, i) => (
-          <li key={s} aria-current={i === step ? 'step' : undefined} className="min-w-0">
+      <ol className={`mb-5 grid gap-1.5 ${RESERVE_CALLS_ONLY ? 'grid-cols-3' : 'grid-cols-5'}`} aria-label="Pasos">
+        {steps.map((i) => (
+          <li key={i} aria-current={i === step ? 'step' : undefined} className="min-w-0">
             <span className={`block h-1.5 rounded-full ${i <= step ? 'bg-brand-600' : 'bg-gray-200'}`}></span>
-            <span className={`mt-1.5 block truncate text-[11px] ${i === step ? 'font-semibold text-ink' : 'text-muted'}`}>{s}</span>
+            <span className={`mt-1.5 block truncate text-[11px] ${i === step ? 'font-semibold text-ink' : 'text-muted'}`}>{RESERVE_CALLS_ONLY && i === 2 ? 'Fecha y hora' : STEPS[i]}</span>
           </li>
         ))}
       </ol>
-      <p className="mb-4 text-sm font-semibold text-ink" data-testid="custom-step">Paso {step + 1} de {STEPS.length} · {STEPS[step]}</p>
+      <p className="mb-4 text-sm font-semibold text-ink" data-testid="custom-step">Paso {steps.indexOf(step) + 1} de {steps.length} · {RESERVE_CALLS_ONLY && step === 2 ? 'Fecha y hora' : STEPS[step]}</p>
 
-      <ReserveCitySelector experiences={experiences} />
+      {!RESERVE_CALLS_ONLY && <ReserveCitySelector experiences={experiences} />}
       {step === 0 && (
         <fieldset className="grid gap-2 sm:grid-cols-2">
           <legend className="sr-only">Modalidad</legend>
@@ -245,10 +247,10 @@ const CustomExperienceRequest: React.FC<Props> = ({ creator, user, onClose }) =>
                 {DURATIONS.map((m) => <option key={m} value={m}>{m} min</option>)}
               </select>
             </label>
-            <label className="block text-sm">
+            {!RESERVE_CALLS_ONLY && <label className="block text-sm">
               <span className="font-semibold text-ink">Participantes</span>
               <input name="participants" type="number" min={1} max={50} value={form.participants} onChange={(e) => set({ participants: Math.max(1, Math.min(50, Number(e.target.value) || 1)) })} className="mt-1 block w-full rounded-xl border border-line px-3 py-2.5" />
-            </label>
+            </label>}
           </div>
           {form.modality === 'virtual' ? (
             <p className="flex items-center gap-2 rounded-xl bg-gray-50 px-3 py-2.5 text-sm text-ink/70">

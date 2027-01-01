@@ -16,6 +16,11 @@
 // buttons alone is not access control.
 export const ENABLE_OPEN_LIVE: boolean = import.meta.env.VITE_ENABLE_OPEN_LIVE === 'true';
 
+// Reversible pilot scope: calls, free posts and subscriber content. Other Reserve
+// capabilities and their history stay in the code. Enable only in the QA build
+// until launch approval; database reserve_private.offer_policy enforces new offers.
+export const RESERVE_CALLS_ONLY: boolean = import.meta.env.VITE_RESERVE_CALLS_ONLY === 'true';
+
 // "ESTÁ PASANDO AHORA" (the landing stage of creators after the communities grid) is
 // switched off until further notice. The component and its copy stay in the code
 // (src/components/landing/HappeningNow.tsx, LIVE_NOW in src/content/landing.ts);

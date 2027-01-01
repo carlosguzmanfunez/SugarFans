@@ -1,6 +1,8 @@
 // VIP experience scheduling helpers: booking window, availability math and labels.
 // Data access lives in the backend (src/lib/backend).
 import { inPerson, locationLabel, validReserveLocation } from './reserveLocation';
+import { RESERVE_CALLS_ONLY } from '../config/features';
+import { reserveOfferEnabled } from './reserveOffer';
 import type {
   Availability,
   BookingStatus,
@@ -206,7 +208,7 @@ export const needsApproval = (exp: Pick<VipExperience, 'type' | 'details'>) =>
 // --- Reserve Event / Reserve 1:1 ---------------------------------------------------
 export const isEventExperience = (exp: Pick<VipExperience, 'details'>) => exp.details?.format === 'event';
 export const isEventBooking = (b: Pick<VipBooking, 'details'>) => b.details?.kind === 'event';
-export const canBeEvent = (typeId: string) => EVENT_TYPES.includes(typeId);
+export const canBeEvent = (typeId: string) => !RESERVE_CALLS_ONLY && EVENT_TYPES.includes(typeId);
 
 // Where an experience sits in Reserve: a group event, a private live session (1:1), or another experience.
 export type ReserveProduct = 'event' | 'one-to-one' | 'other';
@@ -247,6 +249,7 @@ const cleanList = (items: string[] | undefined) => (items ?? []).map((x) => x.tr
 
 // Explicit experience categories take precedence over the legacy profile fallback.
 export const validateExperience = (input: VipExperienceInput, categoryName?: string): { ok: boolean; error?: string } => {
+  if (input.active && !reserveOfferEnabled(input)) return { ok: false, error: 'Por ahora solo están disponibles las videollamadas 1:1.' };
   if (input.timeZone !== undefined && !isTimeZone(input.timeZone)) return { ok: false, error: 'Elige una ciudad o zona horaria válida' };
   const title = input.title.trim();
   if (title.length < 3 || title.length > 80) return { ok: false, error: 'El título debe tener entre 3 y 80 caracteres' };
@@ -267,7 +270,7 @@ export const validateExperience = (input: VipExperienceInput, categoryName?: str
     // New Reserve experiences: the category decides what can be offered.
     if (effectiveCategory !== undefined) {
       const category = categoryFor(effectiveCategory);
-      if (!category.experiences.includes(type.id)) return { ok: false, error: `${category.name} no ofrece "${type.name}"` };
+      if (!(RESERVE_CALLS_ONLY && type.id === 'video-call') && !category.experiences.includes(type.id)) return { ok: false, error: `${category.name} no ofrece "${type.name}"` };
       if (!modalitiesFor(category, type).includes(d.modality)) return { ok: false, error: 'Esa modalidad no está disponible para esta experiencia' };
       const allowed = locationsFor(category, type, d.modality);
       if (!d.locationTypes.length || d.locationTypes.some((l) => !allowed.includes(l))) return { ok: false, error: 'Elige una ubicación permitida para esta experiencia' };
@@ -362,6 +365,8 @@ export const meetsNotice = (date: string, time: string, hours: number, now = new
 
 // Checks a custom request before it is sent (the server repeats the essentials).
 export const validateCustomRequest = (input: CustomRequestInput, categoryName?: string): { ok: boolean; error?: string; flags?: string[] } => {
+  if (RESERVE_CALLS_ONLY && (input.modality !== 'virtual' || input.participants !== 1 || input.locationType !== 'online'))
+    return { ok: false, error: 'La propuesta debe ser una videollamada 1:1 dentro de Fans Reserve.' };
   const category = categoryFor(categoryName);
   if (!RESERVE_MODALITIES[input.modality] || !category.modalities.includes(input.modality)) return { ok: false, error: 'Elige una modalidad disponible' };
   if (!PURPOSES[input.purpose] || !purposesFor(category, input.modality).includes(input.purpose)) return { ok: false, error: 'Elige el propósito de la experiencia' };

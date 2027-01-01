@@ -1,4 +1,5 @@
 import { useReserveDestination } from '../components/reserve/ReserveCitySelector';
+import { reserveOfferEnabled } from '../lib/reserveOffer';
 import { visibleAtLocation } from '../lib/reserveLocation';
 import React, { useCallback, useEffect, useState } from 'react';
 import Icon from '../components/Icon';
@@ -156,7 +157,7 @@ const CreatorProfile: React.FC<{ profileId?: string }> = ({ profileId }) => {
   const follow = useFollow(id, user);
   const currentLive = useCurrentLive(id);
   const { data: experiences } = usePlatformQuery(
-    async () => (await backend.listExperiences()).filter((e) => e.creatorProfileId === id && e.active),
+    async () => (await backend.listExperiences()).filter((e) => e.creatorProfileId === id && e.active).filter(reserveOfferEnabled),
     [id],
     [] as VipExperience[]
   );

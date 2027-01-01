@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { reserveOfferEnabled } from '../../lib/reserveOffer';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { backend } from '../../lib/backend';
@@ -32,7 +33,7 @@ const CreatorReservePanel: React.FC<Props> = ({ availability, bookings, reloadBo
   const { t } = useLanguage();
   const profileId = user?.creatorProfileId ?? '';
   const { data: all, reload } = usePlatformQuery(() => backend.listExperiences(), [], [] as VipExperience[]);
-  const mine = all.filter((e) => e.creatorProfileId === profileId);
+  const mine = all.filter((e) => e.creatorProfileId === profileId).filter(reserveOfferEnabled);
   // ?tab=vip&reserve=cupos opens Cupos en vivo directly (link for the live).
   const [searchParams] = useSearchParams();
   const [picked, setPicked] = useState<Section | null>(() => (searchParams.get('reserve') === 'cupos' ? 'live' : null));
