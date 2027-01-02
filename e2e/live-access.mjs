@@ -10,7 +10,7 @@
 //   Reserve 1:1    only the booking's fan and creator.
 //   Gifts and a plain subscription never open a Reserve.
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
