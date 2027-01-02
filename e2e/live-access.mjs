@@ -10,13 +10,19 @@
 //   Reserve 1:1    only the booking's fan and creator.
 //   Gifts and a plain subscription never open a Reserve.
 import { createServer } from 'node:http';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 const STUB_PORT = 54331;
+const featuresWith = async (env) => {
+  const result = await build({ entryPoints: [fileURLToPath(new URL('../src/config/features.ts', import.meta.url))],
+    bundle: true, write: false, platform: 'node', format: 'esm', logLevel: 'silent',
+    define: { 'import.meta.env': JSON.stringify(env) } });
+  return import('data:text/javascript;base64,' + Buffer.from(result.outputFiles[0].text).toString('base64'));
+};
 const results = [];
 const check = async (name, fn) => {
   try {
@@ -149,8 +155,9 @@ const run = async () => {
     });
     console.log('Open Live (desactivado por feature flag)');
     await check('El flag central ENABLE_OPEN_LIVE existe y está apagado por defecto', async () => {
-      const src = readFileSync(new URL('../src/config/features.ts', import.meta.url), 'utf8');
-      expect(/export const ENABLE_OPEN_LIVE: boolean = import\.meta\.env\.VITE_ENABLE_OPEN_LIVE === 'true'/.test(src), 'el flag no está o no depende de VITE_ENABLE_OPEN_LIVE');
+      expect((await featuresWith({})).ENABLE_OPEN_LIVE === false, 'Open Live no queda apagado por defecto');
+      expect((await featuresWith({ VITE_ENABLE_OPEN_LIVE: 'false' })).ENABLE_OPEN_LIVE === false, 'false activa Open Live');
+      expect((await featuresWith({ VITE_ENABLE_OPEN_LIVE: 'true' })).ENABLE_OPEN_LIVE === true, 'el flag explícito no activa Open Live');
       const sql = readFileSync(new URL('../supabase/migrations/20261004000004_subscriber_live_reserve_events.sql', import.meta.url), 'utf8');
       expect(/function public\.open_live_enabled\(\)[\s\S]*?select false;/.test(sql), 'open_live_enabled() no devuelve false');
     });
@@ -180,8 +187,9 @@ const run = async () => {
 
     console.log('Subscriber Live (desactivado por feature flag)');
     await check('El flag ENABLE_SUBSCRIBER_LIVE existe y está apagado por defecto', async () => {
-      const src = readFileSync(new URL('../src/config/features.ts', import.meta.url), 'utf8');
-      expect(/export const ENABLE_SUBSCRIBER_LIVE: boolean = import\.meta\.env\.VITE_ENABLE_SUBSCRIBER_LIVE === 'true'/.test(src), 'el flag no está o no depende de VITE_ENABLE_SUBSCRIBER_LIVE');
+      expect((await featuresWith({})).ENABLE_SUBSCRIBER_LIVE === false, 'Subscriber Live no queda apagado por defecto');
+      expect((await featuresWith({ VITE_ENABLE_SUBSCRIBER_LIVE: 'false' })).ENABLE_SUBSCRIBER_LIVE === false, 'false activa Subscriber Live');
+      expect((await featuresWith({ VITE_ENABLE_SUBSCRIBER_LIVE: 'true' })).ENABLE_SUBSCRIBER_LIVE === true, 'el flag explícito no activa Subscriber Live');
     });
     await check('Con el flag apagado, nadie recibe acceso a un Subscriber Live (ni suscriptores ni el creator)', async () => {
       refused(await ask('fan-sub', { creatorProfileId: '1' }), 'suscriptor activo');
