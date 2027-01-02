@@ -1,13 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { HERO, HERO_EXPERIENCES } from '../../content/landing';
+import { RESERVE_CALLS_ONLY } from '../../config/features';
 import { useAuth } from '../../context/AuthContext';
 import Icon from '../Icon';
 import { ArrowRight, prefersReducedMotion } from './landingBits';
 import FanNextReserve from './FanNextReserve';
 
 const AUTOPLAY_MS = 4200;
-const deck = HERO_EXPERIENCES;
+const deck = HERO_EXPERIENCES.filter((card) => !RESERVE_CALLS_ONLY || card.id !== 'group-experience');
 const n = deck.length;
 
 // Four product examples keep the original draggable, tilting deck interaction.

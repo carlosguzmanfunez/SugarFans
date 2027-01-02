@@ -1,4 +1,5 @@
 import React from 'react';
+import { RESERVE_CALLS_ONLY } from '../../config/features';
 
 const options = [
   {
@@ -10,13 +11,13 @@ const options = [
   {
     key: 'reserve',
     anchor: 'reserve',
-    title: 'Ofrece experiencias Reserve',
-    description: 'Publica videollamadas, clases o eventos y comparte tu perfil en tus redes para que reserven contigo.',
+    title: RESERVE_CALLS_ONLY ? 'Ofrece videollamadas 1:1' : 'Ofrece experiencias Reserve',
+    description: RESERVE_CALLS_ONLY ? 'Define tus horarios, la duración y el precio. Comparte tu perfil para que tus fans reserven una llamada contigo.' : 'Publica videollamadas, clases o eventos y comparte tu perfil en tus redes para que reserven contigo.',
   },
   {
     key: 'proposal',
     title: 'Acepta propuestas de tus fans',
-    description: 'Recibe sus ideas con fecha y presupuesto. Tú decides cuáles aceptar y acuerdas los detalles.',
+    description: RESERVE_CALLS_ONLY ? 'Recibe propuestas de llamadas 1:1 con tema, fecha y presupuesto. Tú decides cuáles aceptar.' : 'Recibe sus ideas con fecha y presupuesto. Tú decides cuáles aceptar y acuerdas los detalles.',
   },
 ];
 

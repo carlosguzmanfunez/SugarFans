@@ -1,4 +1,5 @@
 import { COUNTRIES, countryName } from '../../config/countries';
+import { RESERVE_CALLS_ONLY } from '../../config/features';
 import { validReserveLocation } from '../../lib/reserveLocation';
 import React, { useState } from 'react';
 import { BRAND } from '../../config/brand';
@@ -81,7 +82,8 @@ const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x
 // changes only the draft; the creator's profile is never updated here.
 const ReserveExperienceWizard: React.FC<Props> = ({ user, category: profileCategory, availability, editing, onSaved, onCancel }) => {
   const initialType = editing ? experienceTypeById(editing.type) : experienceTypesFor(profileCategory)[0];
-  const [step, setStep] = useState(editing ? 1 : 0);
+  const steps: number[] = RESERVE_CALLS_ONLY ? [1, 2, 4, 5, 6, 9, 11, 12, 13] : WIZARD_STEPS.map((_, i) => i);
+  const [step, setStep] = useState(editing || RESERVE_CALLS_ONLY ? 1 : 0);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [input, setInput] = useState<VipExperienceInput & { details: ReserveDetails }>(() => {
@@ -94,7 +96,7 @@ const ReserveExperienceWizard: React.FC<Props> = ({ user, category: profileCateg
       image: DEFAULT_EXPERIENCE_IMAGE,
       active: true,
     };
-    return { ...base, timeZone: editing?.timeZone ?? availability.timeZone ?? viewerTimeZone(), details: { ...defaultDetails(), ...(editing?.details ?? {}), categoryId: editing?.details?.categoryId ?? profileCategory.id } };
+    return { ...base, timeZone: editing?.timeZone ?? availability.timeZone ?? viewerTimeZone(), details: { ...defaultDetails(), ...(editing?.details ?? {}), categoryId: editing?.details?.categoryId ?? profileCategory.id, ...(RESERVE_CALLS_ONLY ? { modality: 'virtual' as const, locationTypes: ['online' as const], maxParticipants: 1, approval: 'automatic' as const, format: undefined, eventDate: undefined, eventTime: undefined } : {}) } };
   });
   // The price as typed, so "0" → "25" doesn't become "025" and clearing the field works.
   const [priceText, setPriceText] = useState(String(input.price));
@@ -199,7 +201,7 @@ const ReserveExperienceWizard: React.FC<Props> = ({ user, category: profileCateg
   const next = () => {
     const e = stepError(step);
     if (e) return setError(e);
-    setStep(step + 1);
+    setStep(steps[steps.indexOf(step) + 1]);
   };
 
   const publish = async () => {
@@ -223,17 +225,17 @@ const ReserveExperienceWizard: React.FC<Props> = ({ user, category: profileCateg
         <div>
           <p className="text-xs font-semibold uppercase tracking-[0.14em] text-brand-700">{editing ? 'Editar experiencia' : 'Crear experiencia'} · {category.name}</p>
           <h3 className="mt-1 text-lg font-bold text-ink" data-testid="wizard-step">
-            Paso {step + 1} de {WIZARD_STEPS.length} · {WIZARD_STEPS[step]}
+            Paso {steps.indexOf(step) + 1} de {steps.length} · {WIZARD_STEPS[step]}
           </h3>
         </div>
         <button type="button" onClick={onCancel} className="text-sm font-medium text-ink/60 hover:text-ink">Cancelar</button>
       </div>
       <ol className="mb-5 flex gap-1" aria-label="Progreso">
-        {WIZARD_STEPS.map((s, i) => (
-          <li key={s} className="flex-1">
+        {steps.map((i, index) => (
+          <li key={i} className="flex-1">
             <button
               type="button"
-              aria-label={`Paso ${i + 1}: ${s}`}
+              aria-label={`Paso ${index + 1}: ${WIZARD_STEPS[i]}`}
               aria-current={i === step ? 'step' : undefined}
               disabled={!editing && i > step}
               onClick={() => setStep(i)}
@@ -574,8 +576,8 @@ const ReserveExperienceWizard: React.FC<Props> = ({ user, category: profileCateg
       {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
       <div className="mt-6 flex items-center justify-between gap-3">
-        <button type="button" onClick={() => (step === 0 ? onCancel() : setStep(step - 1))} className="h-11 rounded-full border border-line px-5 text-sm font-semibold text-ink">
-          {step === 0 ? 'Cancelar' : 'Atrás'}
+        <button type="button" onClick={() => (step === steps[0] ? onCancel() : setStep(steps[steps.indexOf(step) - 1]))} className="h-11 rounded-full border border-line px-5 text-sm font-semibold text-ink">
+          {step === steps[0] ? 'Cancelar' : 'Atrás'}
         </button>
         {step < WIZARD_STEPS.length - 1 ? (
           <button type="button" onClick={next} className="h-11 rounded-full bg-ink px-6 text-sm font-semibold text-white">Siguiente</button>

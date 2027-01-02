@@ -1,6 +1,7 @@
 // Copy of the public landing page, in one place so marketing text can change
 // without touching layout. Brand values come from the central config.
 import { BRAND } from '../config/brand';
+import { RESERVE_CALLS_ONLY } from '../config/features';
 
 // The thesis behind the copy: social networks build the audience; Fans Reserve
 // monetizes access to, and the relationship with, the part of it that wants more.
@@ -10,7 +11,7 @@ export const THESIS =
 export const HERO = {
   titleLead: 'Acceso reservado a',
   titleAccent: 'tu creador de contenido favorito.',
-  subtitle: 'Reserva videollamadas y eventos con tus creadores favoritos, o suscríbete para ver su contenido exclusivo.',
+  subtitle: RESERVE_CALLS_ONLY ? 'Reserva una videollamada 1:1, disfruta sus publicaciones gratuitas o suscríbete a su contenido exclusivo.' : 'Reserva videollamadas y eventos con tus creadores favoritos, o suscríbete para ver su contenido exclusivo.',
   primaryCta: 'Crear cuenta gratis',
   // Fans get a search bar instead of buttons (Carlos 2026-11-13).
   search: { placeholder: 'Explorar creadores', label: 'Buscar creadores por nombre o @usuario' },
@@ -60,7 +61,7 @@ export const HERO_EXPERIENCES = [
   {
     id: 'your-proposal',
     title: 'Tu idea también cuenta',
-    description: 'Proponla y el creador la convierte en experiencia.',
+    description: RESERVE_CALLS_ONLY ? 'Propón el tema, la fecha y tu presupuesto para una llamada 1:1.' : 'Proponla y el creador la convierte en experiencia.',
     badge: 'A tu medida',
     icon: 'fa-pen-to-square',
     image: '/hero-experiences/your-proposal.webp',
@@ -97,11 +98,11 @@ export const LIVE_NOW = {
 
 export const VIP = {
   titleLead: 'Propón tu',
-  titleAccent: 'experiencia',
-  subtitle: 'Si tienes algo en mente que el creador todavía no ofrece, cuéntale tu idea desde su perfil.',
+  titleAccent: RESERVE_CALLS_ONLY ? 'llamada 1:1' : 'experiencia',
+  subtitle: RESERVE_CALLS_ONLY ? 'Cuéntale desde su perfil de qué te gustaría hablar y propón una fecha y un presupuesto.' : 'Si tienes algo en mente que el creador todavía no ofrece, cuéntale tu idea desde su perfil.',
   cta: 'Elegir creador',
   steps: [
-    { title: 'Cuéntale tu idea', description: 'Describe la actividad e indica una fecha y un presupuesto.' },
+    { title: 'Cuéntale tu idea', description: RESERVE_CALLS_ONLY ? 'Describe el tema de la llamada e indica una fecha y un presupuesto.' : 'Describe la actividad e indica una fecha y un presupuesto.' },
     { title: 'Revisa su respuesta', description: 'El creador puede aceptar tu propuesta o sugerir cambios en la fecha, el precio o la duración.' },
     { title: 'Confirma y paga', description: 'Si el creador acepta y tú confirmas los detalles, puedes hacer el pago.' },
   ],
@@ -109,7 +110,7 @@ export const VIP = {
 
 export const CREATOR_CTA = {
   title: 'Trae a tu comunidad, sea cual sea tu contenido.',
-  subtitle: `Sigue construyendo tu audiencia en TikTok, Instagram o YouTube. En ${BRAND.name} monetizas a la parte de esa audiencia que quiere más acceso a ti: membresías, eventos y videollamadas 1:1 con tus precios.`,
+  subtitle: RESERVE_CALLS_ONLY ? `Sigue construyendo tu audiencia en TikTok, Instagram o YouTube. En ${BRAND.name} comparte publicaciones gratuitas, ofrece contenido por suscripción y recibe reservas de videollamadas 1:1 con tus precios.` : `Sigue construyendo tu audiencia en TikTok, Instagram o YouTube. En ${BRAND.name} monetizas a la parte de esa audiencia que quiere más acceso a ti: membresías, eventos y videollamadas 1:1 con tus precios.`,
   cta: 'Empezar como creador',
   memberCta: 'Ir a mi panel',
   // Short muted loop of a person creating their account on the phone. Until the

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { RESERVE_CALLS_ONLY } from '../../config/features';
 import Icon from '../Icon';
 import type { User } from '../../context/AuthContext';
 import { socialApi } from '../../lib/social';
@@ -124,7 +125,7 @@ const AccessLadder: React.FC<Props> = ({ creator, user, isOwner, isSubscribed, f
         <li className={`${step.replace('border-line bg-white', '')} border-gold-300 bg-gradient-to-br from-gold-100 via-gold-50 to-white shadow-md shadow-gold-400/25 ring-1 ring-gold-300`} data-testid="ladder-reserve">
           <span className={`${eyebrow} text-gold-700`}><Icon name="fa-crown" className="mr-1 text-[9px] text-gold-500 sm:text-[10px]" />3 · Reserve</span>
           <span className="mt-1 text-sm font-semibold text-ink">{experiences ? `${experiences} ${experiences === 1 ? 'experiencia' : 'experiencias'}` : 'Aún sin experiencias'}</span>
-          <span className={blurb}>Reserve Events en grupo y videollamadas 1:1 con {creator.name.split(' ')[0]}, con fecha, precio y reglas.</span>
+          <span className={blurb}>{RESERVE_CALLS_ONLY ? 'Videollamadas 1:1' : 'Reserve Events en grupo y videollamadas 1:1'} con {creator.name.split(' ')[0]}, con fecha, precio y reglas.</span>
           <a href="#reserve" onClick={(e) => { e.preventDefault(); openReserve(); }} className={`${goldButton} mt-auto self-start max-sm:mt-2 sm:mt-3`}>Ver<span className="max-sm:hidden"> experiencias</span> <Icon name="fa-arrow-right" className="text-xs" /></a>
         </li>
       </ol>

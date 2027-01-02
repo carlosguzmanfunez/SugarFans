@@ -14,14 +14,19 @@
 //
 // All three default to off. The server checks are the ones that matter: hiding
 // buttons alone is not access control.
-export const ENABLE_OPEN_LIVE: boolean = import.meta.env.VITE_ENABLE_OPEN_LIVE === 'true';
+export const ENABLE_OPEN_LIVE: boolean = import.meta.env?.VITE_ENABLE_OPEN_LIVE === 'true';
+
+// Reversible pilot scope: calls, free posts and subscriber content. Other Reserve
+// capabilities and their history stay in the code. Enable only in the QA build
+// until launch approval; database reserve_private.offer_policy enforces new offers.
+export const RESERVE_CALLS_ONLY: boolean = import.meta.env?.VITE_RESERVE_CALLS_ONLY === 'true';
 
 // "ESTÁ PASANDO AHORA" (the landing stage of creators after the communities grid) is
 // switched off until further notice. The component and its copy stay in the code
 // (src/components/landing/HappeningNow.tsx, LIVE_NOW in src/content/landing.ts);
 // turning it back on is VITE_ENABLE_HAPPENING_NOW=true in Vercel, then redeploy.
 // Defaults to off.
-export const ENABLE_HAPPENING_NOW: boolean = import.meta.env.VITE_ENABLE_HAPPENING_NOW === 'true';
+export const ENABLE_HAPPENING_NOW: boolean = import.meta.env?.VITE_ENABLE_HAPPENING_NOW === 'true';
 
 // SUBSCRIBER LIVE (the group Live included in a subscription) is switched off too
 // (Carlos, 2026-10-16): live video is only sold through Reserve, where every
@@ -34,7 +39,7 @@ export const ENABLE_HAPPENING_NOW: boolean = import.meta.env.VITE_ENABLE_HAPPENI
 //   server:     ENABLE_SUBSCRIBER_LIVE=true        (Vercel env, read by api/live-token.ts)
 //
 // Both default to off. Reserve Events and Reserve 1:1 are not affected.
-export const ENABLE_SUBSCRIBER_LIVE: boolean = import.meta.env.VITE_ENABLE_SUBSCRIBER_LIVE === 'true';
+export const ENABLE_SUBSCRIBER_LIVE: boolean = import.meta.env?.VITE_ENABLE_SUBSCRIBER_LIVE === 'true';
 
 // Any creator Live (Open or Subscriber) on offer at all.
 export const ENABLE_CREATOR_LIVE: boolean = ENABLE_OPEN_LIVE || ENABLE_SUBSCRIBER_LIVE;
@@ -53,7 +58,7 @@ export const broadcastModeEnabled = (mode: 'open' | 'subscriber'): boolean => (m
 //   front end:  VITE_ENABLE_PAY_PER_POST=true   (Vercel env, then redeploy)
 //
 // Defaults to off. Turning it on would still need a real checkout on the server.
-export const ENABLE_PAY_PER_POST: boolean = import.meta.env.VITE_ENABLE_PAY_PER_POST === 'true';
+export const ENABLE_PAY_PER_POST: boolean = import.meta.env?.VITE_ENABLE_PAY_PER_POST === 'true';
 
 export const FEATURES = {
   openLive: ENABLE_OPEN_LIVE,
@@ -65,4 +70,4 @@ export const FEATURES = {
 // Camera looks in calls and Lives (filters, "Mejorar apariencia", Background Blur).
 // Off (Carlos 2026-11-12): they need more polish before launch. The code stays;
 // to turn them back on: VITE_ENABLE_CAMERA_LOOKS=true in Vercel, then redeploy.
-export const ENABLE_CAMERA_LOOKS: boolean = import.meta.env.VITE_ENABLE_CAMERA_LOOKS === 'true';
+export const ENABLE_CAMERA_LOOKS: boolean = import.meta.env?.VITE_ENABLE_CAMERA_LOOKS === 'true';

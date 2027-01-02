@@ -45,6 +45,7 @@
     "test:didit-db": "node e2e/didit-kyc.mjs",
     "test:access": "node e2e/live-access.mjs",
     "test:reserve-session-api": "node e2e/reserve-session-api.mjs",
+    "test:reserve-calls-only": "node e2e/reserve-calls-only.mjs",
     "test:reserve-session-db": "node e2e/reserve-session-postgres.mjs",
     "test:reserve-session-native": "node e2e/reserve-session-native.mjs",
     "test:admin-reserve-attendance": "node e2e/admin-reserve-attendance.mjs",
