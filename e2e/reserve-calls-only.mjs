@@ -13,6 +13,11 @@ const results=[],errors=[];
 const check=(name)=>{results.push({name,ok:true});console.log('OK '+name);};
 const browser=await chromium.launch();const original=process.env.VITE_RESERVE_CALLS_ONLY;
 try{
+ const nodeFlags=join(dir,'node-flags.mjs');
+ await bundle({entryPoints:['src/config/features.ts'],outfile:nodeFlags,bundle:true,platform:'node',format:'esm',logLevel:'silent'});
+ const defaults=await import(pathToFileURL(nodeFlags).href);
+ assert.equal(defaults.RESERVE_CALLS_ONLY,false);assert.ok(Object.values(defaults.FEATURES).every(v=>v===false));
+ check('Node sin entorno de navegador conserva los servicios opcionales apagados');
  for(const on of [false,true]){
   const module=join(dir,`helpers-${on}.mjs`);
   await bundle({stdin:{contents:`export * from './src/config/reserve';export * from './src/lib/vip';export * from './src/lib/reserveOffer';`,resolveDir:process.cwd(),loader:'ts'},outfile:module,bundle:true,platform:'node',format:'esm',define:{'import.meta.env':JSON.stringify({VITE_RESERVE_CALLS_ONLY:String(on)})},logLevel:'silent'});
