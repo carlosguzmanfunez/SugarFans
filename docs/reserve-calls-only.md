@@ -2,6 +2,8 @@
 
 The owner chose calls 1:1, free posts, and subscriptions to exclusive posts. Other Reserve products remain implemented and stored, but are not offered during this pilot. Physical group testing is deliberately skipped for this scope, not certified or failed.
 
+Release boundary: this change is integrated directly on main with the public-cover visibility adjustment. The separate draft-video and timed-room closure work from the QA branch is not included; the enhanced QA deployment also contains that work. No production API or database activation is implied by merging this reversible switch.
+
 The application flag is `VITE_RESERVE_CALLS_ONLY=true`. It narrows the offer picker to `video-call` in all creator categories, hides other Reserve products and venue/group controls, narrows custom proposals to one-to-one virtual sessions, and adjusts the main marketing/profile descriptions. Creator forms keep price, duration, availability/time zone, conditions, cancellation information, preview and publication. Published new calls use automatic acceptance and require payment for confirmation; custom proposals still require creator acceptance before payment.
 
 This flag defaults false. The default and stored historical booking access are intentionally unchanged. Other Reserve code, catalogue data, routes, integrations and translations remain present. Existing reservations are not cancelled, charged, migrated or deleted by this switch. Financial percentages, cancellation/refund policy, gifts, content and subscription access controls are not modified.

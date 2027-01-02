@@ -12,6 +12,7 @@ on:
       - 'supabase/migrations/**'
       - 'e2e/reserve-city-*.mjs'
       - 'e2e/reserve-catalog-ui.mjs'
+      - 'e2e/reserve-calls-only.mjs'
       - 'e2e/reserve-controls-*.mjs'
       - 'e2e/reserve-creator-zone-ui.mjs'
       - 'e2e/reserve-wizard-ui.mjs'
@@ -111,3 +112,4 @@ jobs:
       - run: node e2e/reserve-controls-ui.mjs
       - run: node e2e/reserve-creator-zone-ui.mjs
       - run: node e2e/reserve-wizard-ui.mjs
+      - run: npm run test:reserve-calls-only
